@@ -1644,7 +1644,8 @@ async function main() {
     out.link = { m: dec.m, pr: dec.pr, po: dec.po, formen: [...new Set(dec.f)].join(), n: dec.i.length };
     out.nachricht = duelMessage("x").split("\n")[0];
     out.pct = Math.round(sess.pts.sum / sess.pts.max * 100); out.sum = sess.pts.sum; out.max = sess.pts.max;
-    out.noten = [100, 90, 89, 70, 50, 30, 10, 9, 0].map(gradeOf).join();
+    out.noten = [100, 91, 90, 89, 70, 50, 30, 10, 0].map(gradeOf).join();
+    out.dez = [[190, 200], [181, 200], [180, 200], [157, 200], [100, 200], [60, 200], [54.25, 60], [0, 80]].map(x => { const n = probeNote(x[0], x[1]); return n.txt + " " + n.wort; }).join("|");
     document.querySelector("#btnOverview").click();
     __setPhotoSource(null);
     return out;
@@ -1655,11 +1656,14 @@ async function main() {
     "Probeprüfung: eine falsche Pflanze kommt nicht wieder (keine zweite Chance): " + JSON.stringify(probe));
   assert(!probe.aktiv && probe.done === 20 && /Probeprüfung geschafft/.test(probe.titel) && /20 von 20 Pflanzen/.test(probe.text) && /19 ganz richtig/.test(probe.text),
     "Probeprüfung: Abschluss nach 20 Pflanzen mit 19 ganz richtigen: " + JSON.stringify(probe));
-  assert(probe.sum === 190 && probe.max === 200 && probe.pct === 95 && /Note 1/.test(probe.note) && /95 %/.test(probe.note) && /1 ab 90 %/.test(probe.schluessel) && /5 ab 10 %/.test(probe.schluessel),
-    "Probeprüfung: 190 von 200 Punkten = 95 % = Note 1 nach dem BW-Schlüssel: " + JSON.stringify(probe));
+  assert(probe.sum === 190 && probe.max === 200 && probe.pct === 95 && /Note 1,2/.test(probe.note) && /sehr gut/.test(probe.note) && /95 %/.test(probe.note)
+      && /6 − 5 × Punkte ÷ Höchstpunkte/.test(probe.schluessel) && /1,0–1,4 sehr gut/.test(probe.schluessel) && /5,5–6,0 ungenügend/.test(probe.schluessel) && /§ 12 VOAPLandw/.test(probe.schluessel),
+    "Probeprüfung: 190 von 200 Punkten = 95 % = Note 1,2 (sehr gut) nach dem linearen Punkteschlüssel, Grundlage genannt: " + JSON.stringify(probe));
   assert(/Neue Probeprüfung/.test(probe.again) && probe.share && probe.link.m === "guided" && probe.link.pr && probe.link.po && probe.link.formen === "photoExam" && probe.link.n === 20 && /Probeprüfung/.test(probe.nachricht),
     "Probeprüfung: Neustart-Knopf, teilbar, Link trägt das Probe-Bit und nur photoExam-Formen: " + JSON.stringify(probe));
-  assert(probe.noten === "1,1,2,2,3,4,5,6,6", "Notenschlüssel linear (BW): 1 ≥ 90 … 5 ≥ 10, sonst 6 – war " + probe.noten);
+  assert(probe.noten === "1,1,2,2,3,4,5,6,6", "Notenstufe aus der Dezimalnote: über 90 % sehr gut, genau 90 % = 1,5 = gut, 50 % = 3,5 = ausreichend – war " + probe.noten);
+  assert(probe.dez === "1,2 sehr gut|1,4 sehr gut|1,5 gut|2,0 gut|3,5 ausreichend|4,5 mangelhaft|1,4 sehr gut|6,0 ungenügend",
+    "Dezimalnote = 6 − 5 × Anteil, zweite Dezimale abgeschnitten (§ 12 VOAPLandw): " + probe.dez);
 
   // Segment »nur ZP« am Probeprüfungs-Knopf (geteilter Knopf): zieht nur ZP-relevante Arten
   // (Gemüsebau/Gärtner: 87 von 148), nennt den Umfang am Ende, im Duell-Link (Bit CH_PROBE_ZP) und

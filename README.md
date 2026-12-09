@@ -77,8 +77,9 @@ Arbeitsanweisungen für die Weiterentwicklung mit Claude Code stehen in
 - **Prüfungsschema** einstellbar: welche Felder mit wie vielen Punkten (auch
   Nachkommastellen wie 0,5) bewertet werden, in **welcher Reihenfolge** (▲▼ –
   bestimmt die Spaltenfolge auf dem Bogen) und wie viele Pflanzen je Prüfung.
-- **Notenrechner** mit **linearer BW-Skala** (ein IHK-Schlüssel wird bewusst nicht angeboten);
-  Notengrenzen editierbar; zeigt Note, Prozent, Dezimalnote und die Punktschwellen.
+- **Notenrechner** mit dem **linearen Punkteschlüssel** nach § 12 VOAPLandw (siehe »Notenschlüssel
+  und Quelle« unten; ein IHK-Schlüssel wird bewusst nicht angeboten); Grenzen editierbar; zeigt
+  Dezimalnote, Notenstufe, Prozent und die Punktbereiche.
 - **Browser-Speicher** (localStorage) je Profil, **Sicherung als `.json`**
   (enthält die Profilliste **sowie die gespeicherten Prüfungen und die
   Einstellungen**). **»JSON laden« erkennt den Dateityp automatisch:** eine
@@ -109,8 +110,8 @@ auf das Prüfungswerkzeug (Einbahnstraße – Azubis sollen es nicht sehen).
 - **Probeprüfung (zweiter Knopf):** wie am Prüfungstag – so viele Pflanzen wie auf dem Bogen
   (Gärtner 20, Fachwerker 15), zufällig aus der ganzen Liste, jede als Bild, zu jeder alle
   bewerteten Felder des Bogens zum Eingeben (Punkte der Fachrichtung, Schreibfehler halb,
-  keine zweite Chance). Am Ende Punkte, Prozent und **Note nach dem linearen Schlüssel
-  Baden-Württembergs** (1 ab 90 % … 5 ab 10 %). Zählt in den Lernstand, teilbar als Duell.
+  keine zweite Chance). Am Ende Punkte, Prozent und die **Dezimalnote nach dem linearen
+  Punkteschlüssel** (§ 12 VOAPLandw: Note = 6 − 5 × Punkte ÷ Höchstpunkte). Zählt in den Lernstand, teilbar als Duell.
   Das Segment **»nur ZP«** am selben Knopf zieht nur aus den für die Zwischenprüfung markierten
   Arten (fehlt bei Listen ohne ZP-Markierung). Beim Eingeben zählen die Kürzel der botanischen
   Ränge gleich: *ssp.* und *subsp.* sind beides zulässige Abkürzungen der Unterart (ebenso
@@ -386,7 +387,7 @@ Repo-Root sind die fertigen Offline-Dateien zum direkten Herunterladen und Öffn
 
 **Alle 14 Profile sind mit hinterlegten Listen bestückt** (2114 Arten gesamt,
 820 ZP-relevant). Standardschema 3/3/1/3 (Gärtner 20 / Fachwerker 15 Pflanzen),
-lineare BW-Skala; Abweichungen sind pro Profil im Tool einstellbar.
+linearer Punkteschlüssel (§ 12 VOAPLandw); Abweichungen sind pro Profil im Tool einstellbar.
 
 | Fachrichtung | Gärtner/in | Fachwerker/in |
 |---|---:|---:|
@@ -409,7 +410,36 @@ lineare BW-Skala; Abweichungen sind pro Profil im Tool einstellbar.
   Familie 1, Deutscher Name 3 = 10 P./Pflanze · 20 Pflanzen = **200 Punkte**
   (Standardschema).
 
-Alle mit linearer BW-Skala; im Tool pro Profil weiter anpassbar.
+Alle mit dem linearen Punkteschlüssel; im Tool pro Profil weiter anpassbar.
+
+### Notenschlüssel und Quelle
+
+Maßgeblich für die Gärtnerberufe in Baden-Württemberg ist die **Verordnung des Ministeriums für
+Ernährung und Ländlichen Raum über die Durchführung von Abschlussprüfungen in den Ausbildungsberufen
+der Landwirtschaft (VOAPLandw) vom 17. November 2008, GBl. S. 414**. § 12 Abs. 1 bewertet
+Prüfungsleistungen mit Dezimalnoten, »wobei zur Ermittlung der Noten ein linearer Punkteschlüssel
+angewandt werden kann«:
+
+| Dezimalnote | Notenstufe | Anteil der Punkte | bei 200 Punkten |
+|---|---|---|---|
+| 1,0 bis 1,4 | sehr gut | über 90 % | über 180 |
+| 1,5 bis 2,4 | gut | über 70 % bis 90 % | über 140 bis 180 |
+| 2,5 bis 3,4 | befriedigend | über 50 % bis 70 % | über 100 bis 140 |
+| 3,5 bis 4,4 | ausreichend | über 30 % bis 50 % | über 60 bis 100 |
+| 4,5 bis 5,4 | mangelhaft | über 10 % bis 30 % | über 20 bis 60 |
+| 5,5 bis 6,0 | ungenügend | bis 10 % | bis 20 |
+
+Das Werkzeug rechnet **Note = 6 − 5 × Punkte ÷ Höchstpunkte** und lässt nach § 12 Abs. 2 die zweite
+Dezimale unberücksichtigt (abschneiden, nicht runden: 157 von 200 Punkten ergeben 2,075 und damit
+2,0). Die Notenstufe folgt aus der Dezimalnote; genau auf einer Grenze gilt deshalb die schlechtere
+Stufe (180 von 200 = 1,5 = gut). Die Verordnung nennt die Notenbereiche und erlaubt den linearen
+Schlüssel, die Formel selbst steht dort nicht; sie ist die übliche lineare Umrechnung (100 % = 1,0,
+0 % = 6,0). Hintergrund der gleichmäßigen Zuordnung ist der **VGH Baden-Württemberg, Urteil vom
+24.1.1979 – XI 1690/76**: »Die Zuordnung der erreichbaren Punkte zu den Notenstufen in einem
+Umrechnungsschlüssel muß deshalb grundsätzlich gleichmäßig sein, derart, daß jede Note die gleiche
+Spannweite hat«. Geprüft ist der Wortlaut der Verordnung im Gesetzblatt von 2008; ob spätere
+Änderungen (zuletzt 2021) § 12 berühren, ist auf landesrecht-bw.de nachzulesen. Das Urteil ist nach
+einer Sekundärquelle zitiert.
 
 Roadmap siehe TODO-Liste in [`CLAUDE.md`](./CLAUDE.md).
 
@@ -447,8 +477,9 @@ Das Tool ist iterativ entstanden; die Architektur hat sich dabei bewusst vereinf
    ziehen; Druckbogen mit Gattung (3), Art (3), Familie (1), Deutscher Name (3).
 2. **Notenschlüssel + Rechner** ergänzt: Punkte → Note, inkl. Punktschwellen und
    Druck-Schlüsselzeile.
-3. **Umstellung auf die lineare BW-Skala:** ausgelöst durch die Rechtsprechung des
-   VGH Baden-Württemberg (gleichmäßige Punkt-Noten-Zuordnung). Der ungleichmäßige
+3. **Umstellung auf den linearen Punkteschlüssel:** Grundlage ist § 12 VOAPLandw, Hintergrund die
+   Rechtsprechung des VGH Baden-Württemberg (gleichmäßige Punkt-Noten-Zuordnung, Urt. v. 24.1.1979 –
+   XI 1690/76). Der ungleichmäßige
    IHK-Schlüssel blieb zunächst als Umschaltoption und wurde später auf Wunsch
    entfernt – für die Gärtnerberufe in BW wird immer linear gerechnet.
 4. **Listen hartkodiert** und Ergänzungen in den **Browser-Speicher** verlagert

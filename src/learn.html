@@ -468,7 +468,9 @@ button.chip:hover{background:var(--green-tint); border-color:var(--green); color
 /* Probeprüfung: Note groß, Schlüssel klein */
 .grade{display:flex; flex-direction:column; align-items:center; gap:2px; margin:8px auto 0; padding:16px 24px; border:1.5px solid var(--green); border-radius:var(--r); background:var(--green-tint); width:max-content; max-width:100%}
 .grade .g-n{font-family:var(--serif); font-size:30px; font-weight:600; color:var(--green-deep); line-height:1.1}
+.grade .g-w{font-size:var(--fs-4); font-weight:600; color:var(--green-deep)}
 .grade .g-sub{font-size:var(--fs-2); color:var(--ink-soft)}
+.g-key .g-law{display:block; margin-top:4px}
 .g-key{font-size:var(--fs-2); color:var(--ink-soft); margin:8px 0 0}
 /* Sammel-Herbarium: eine Sammelkarte je Thema – Klebestreifen oben, gepresste
    Pflanze (SVG, currentColor), »Gemeistert«-Schrägband; Unfertiges bleibt blass */
@@ -1395,7 +1397,7 @@ body.stagefull #stage>.sessionbar{
         <svg class="ic go-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M10.2 8.6v6.8l5.4-3.4z" fill="currentColor" stroke="none"/></svg>
         <span class="go-txt"><span class="go-l" id="goLabel">Weiter lernen</span><span class="go-s" id="goHint"></span></span></button>
       <div class="gosplit" id="examSplit">
-        <button class="btn big go exam outline" id="btnExam" type="button" title="Probeprüfung wie am Prüfungstag: so viele Pflanzen wie auf dem Bogen, zufällig aus deiner Liste, jede als Bild – zu jeder gibst du alle bewerteten Felder ein. Am Ende Punkte, Prozent und Note (Notenschlüssel Baden-Württemberg). Braucht Internet.">
+        <button class="btn big go exam outline" id="btnExam" type="button" title="Probeprüfung wie am Prüfungstag: so viele Pflanzen wie auf dem Bogen, zufällig aus deiner Liste, jede als Bild – zu jeder gibst du alle bewerteten Felder ein. Am Ende Punkte, Prozent und Note (linearer Punkteschlüssel, § 12 VOAPLandw). Braucht Internet.">
           <svg class="ic go-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4.5H6.5a2 2 0 0 0-2 2v12.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2H16"/><rect x="8" y="2.8" width="8" height="3.2" rx="1"/><path d="M8.5 11h7M8.5 14.5h7M8.5 18h4"/></svg>
           <span class="go-txt"><span class="go-l">Probeprüfung</span><span class="go-s" id="examHint"></span></span></button>
         <button class="btn big go exam zp outline" id="btnExamZp" type="button" title="Probeprüfung nur mit den ZP-relevanten Arten deiner Liste (für die Zwischenprüfung markiert) – sonst gleich: jede Pflanze als Bild, alle Felder des Bogens, am Ende die Note. Braucht Internet.">
@@ -1646,8 +1648,10 @@ body.stagefull #stage>.sessionbar{
         Gattung 1 / Art 1 / Deutscher Name 2 · Produktion: Gattung 3 / Art 3 / Familie 1 / Deutscher Name 3. Bei der
         Familie zählt der lateinische oder der deutsche Name, mit <b>Enter</b> springst du ins nächste Feld. Keine
         zweite Chance je Pflanze – wie am Prüfungstag; ein Schreibfehler halbiert die Punkte des Feldes. Am Ende
-        stehen Punkte, Prozent und die <b>Note nach dem Notenschlüssel Baden-Württemberg</b> (1 ab 90 %, 2 ab 70 %,
-        3 ab 50 %, 4 ab 30 %, 5 ab 10 %). Jede Antwort zählt trotzdem in deinen Lernstand. Braucht Internet (Bilder).
+        stehen Punkte, Prozent und die <b>Note nach dem linearen Punkteschlüssel</b>: Note = 6 − 5 × Punkte ÷ Höchstpunkte,
+        die zweite Dezimale entfällt (1,0–1,4 sehr gut · 1,5–2,4 gut · 2,5–3,4 befriedigend · 3,5–4,4 ausreichend ·
+        4,5–5,4 mangelhaft · 5,5–6,0 ungenügend; Grundlage: § 12 der Prüfungsverordnung für die Agrarberufe in
+        Baden-Württemberg, VOAPLandw). Jede Antwort zählt trotzdem in deinen Lernstand. Braucht Internet (Bilder).
         Das Segment <b>»nur ZP«</b> am Knopf zieht nur aus den für die Zwischenprüfung markierten Arten –
         es fehlt bei Listen ohne ZP-Markierung und wenn »nur ZP-relevant« ohnehin gewählt ist.</li>
       <li><b>Lernserie:</b> Ein Tag zählt für die Serie, sobald du <b>20 Karten</b> bearbeitet hast – etwa eine

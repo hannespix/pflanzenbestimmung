@@ -425,7 +425,7 @@ body.m-manage .selbar, body.m-manage #currentSel{display:none}
 .btn.small{padding:0 10px; font-size:12px; white-space:nowrap; font-family:var(--mono)}
 .gres{margin-top:18px; display:flex; align-items:center; gap:16px; min-height:76px}
 .gres .badge{width:74px; height:74px; border-radius:9px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#fff; flex:none; box-shadow:0 3px 12px var(--shadow)}
-.gres .badge .num{font-family:var(--serif); font-size:40px; font-weight:600; line-height:.9}
+.gres .badge .num{font-family:var(--serif); font-size:32px; font-weight:600; line-height:.95; font-variant-numeric:tabular-nums}
 .gres .badge .z{font-family:var(--mono); font-size:8.5px; letter-spacing:.14em; opacity:.9; margin-top:2px}
 .gres .txt{min-width:0}
 .gres .txt .word{font-family:var(--serif); font-size:23px; font-weight:600; line-height:1.1}
@@ -443,7 +443,7 @@ body.m-manage .selbar, body.m-manage #currentSel{display:none}
 .gtable th{font-family:var(--mono); font-size:10px; letter-spacing:.06em; text-transform:uppercase; color:var(--sepia); font-weight:600}
 .gtable td.g{font-family:var(--serif); font-weight:600; white-space:nowrap}
 .gtable td.pts{font-family:var(--mono); text-align:right; white-space:nowrap}
-.gtable td.pct{white-space:nowrap}   /* »ab 90 %« bleibt EINE Zeile – mobil zerfiel es in drei (Audit-Fund) */
+.gtable td.pct{white-space:nowrap}   /* »über 90 %« bleibt EINE Zeile – mobil zerfiel es in drei (Audit-Fund) */
 @media (max-width:640px){
   .gtable{font-size:12.5px}
   .gtable th,.gtable td{padding:6px 4px}
@@ -915,7 +915,7 @@ body{overflow-x:clip}
     </div>
     <div class="tools">
       <button class="btn" id="btnExams" title="Gespeicherte Prüfungen (nach Prüfungsdatum): aktuelle Auswahl sichern, laden, kopieren (z. B. für den nächsten Prüfungstag), aktualisieren, drucken, als JSON herunterladen, von einem anderen Gerät importieren oder löschen."><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3h7l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>Prüfungen</button>
-      <button class="btn" id="btnGrade" title="Notenrechner: erreichte Punkte in eine Note umrechnen. Lineare Baden-Württemberg-Skala; Notengrenzen einstellbar; zeigt Note, Prozent und Punktschwellen."><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3h14a1 1 0 011 1v16a1 1 0 01-1 1H5a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M8 7h8M8 11h3M14 11h2M8 15h3M14 15h2"/></svg>Notenrechner</button>
+      <button class="btn" id="btnGrade" title="Notenrechner: erreichte Punkte in eine Note umrechnen. Linearer Punkteschlüssel nach § 12 VOAPLandw (Note = 6 − 5 × Punkte ÷ Höchstpunkte); Grenzen einstellbar; zeigt Dezimalnote, Notenstufe, Prozent und Punktbereiche."><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3h14a1 1 0 011 1v16a1 1 0 01-1 1H5a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M8 7h8M8 11h3M14 11h2M8 15h3M14 15h2"/></svg>Notenrechner</button>
       <button class="btn ghost" id="btnAdmin" aria-expanded="false" title="Verwaltung ein-/ausblenden: Liste bearbeiten (Excel-Import, Art hinzufügen), Prüfungsschema, Einstellungen und Sicherung (JSON laden, Sichern, Standardliste)."><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Verwaltung <span class="caret" aria-hidden="true">▾</span></button>
     </div>
     <div class="admbar" id="adminBar" hidden>
@@ -964,8 +964,8 @@ body{overflow-x:clip}
             <b>Excel-Liste (.xlsx)</b> wählen. Die Excel-Datei (<i>pruefung_&lt;Profil&gt;_&lt;Datum&gt;.xlsx</i>)
             hat drei Blätter: <b>Pflanzenliste</b> (die Pflanzen der Prüfung mit Gattung, Art, Familie, deutschem Name,
             Kategorie, ZP und Synonymen – filterbar, mit fixierter Kopfzeile und kursiven botanischen Namen, zum Weiterverarbeiten in Excel oder LibreOffice), <b>Bogen</b> (leerer
-            Bogen in Schema-Reihenfolge mit Punktespalte; darunter Gesamtpunkte, Prozent und Note nach dem linearen
-            BW-Schlüssel als Formeln – zum digitalen Auswerten) und <b>Info</b> (Titel, Fachrichtung, Datum, Bewertung,
+            Bogen in Schema-Reihenfolge mit Punktespalte; darunter Gesamtpunkte, Prozent, Dezimalnote und Notenstufe nach dem linearen
+            Punkteschlüssel als Formeln – zum digitalen Auswerten) und <b>Info</b> (Titel, Fachrichtung, Datum, Bewertung,
             Notenschlüssel, zuständige Stelle). Sie enthält die Lösung und ist wie die Musterlösung nur für Prüfende;
             es wird nichts ins Netz geladen. Dort ist <b>»Als Prüfung speichern«</b> bereits angehakt – die Auswahl wird
             beim Drucken oder Exportieren automatisch unter dem Prüfungsdatum abgelegt (Panel »Prüfungen«); eine geladene
@@ -982,7 +982,7 @@ body{overflow-x:clip}
           klappt darunter auf.</p>
         <dl class="hdl">
           <dt>Prüfungsschema</dt><dd>Legt fest, welche Spalten (Gattung, Art, Familie, deutscher Name) mit wie vielen Punkten bewertet werden, in welcher Reihenfolge (▲▼ = Spaltenfolge auf dem Bogen) und wie viele Pflanzen je Prüfung. Punkte dürfen Nachkommastellen haben (z. B. 0,5). Gilt pro Profil.</dd>
-          <dt>Notenrechner</dt><dd>Rechnet erreichte Punkte in eine Note um – gleichmäßige (lineare) Baden-Württemberg-Skala. Notengrenzen sind einstellbar; angezeigt werden Note, Prozent, Dezimalnote und die Punktschwellen.</dd>
+          <dt>Notenrechner</dt><dd>Rechnet erreichte Punkte in eine Note um – mit dem <b>linearen Punkteschlüssel</b>: Note = 6 − 5 × Punkte ÷ Höchstpunkte, die zweite Dezimale entfällt (1,0–1,4 sehr gut · 1,5–2,4 gut · 2,5–3,4 befriedigend · 3,5–4,4 ausreichend · 4,5–5,4 mangelhaft · 5,5–6,0 ungenügend). Genau auf einer Grenze gilt die schlechtere Stufe: 90 % ergeben 1,5 und damit »gut«. Grundlage ist § 12 der Verordnung über die Durchführung von Abschlussprüfungen in den Ausbildungsberufen der Landwirtschaft (VOAPLandw) vom 17.11.2008, GBl. S. 414; zur gleichmäßigen Zuordnung von Punkten und Noten VGH Baden-Württemberg, Urt. v. 24.1.1979 – XI 1690/76. Die Grenzen sind für andere zuständige Stellen einstellbar; angezeigt werden Dezimalnote, Notenstufe, Prozent und die Punktbereiche.</dd>
           <dt>Prüfungen</dt><dd>Speichert die gezogene Liste als Momentaufnahme (samt Schema) unter einem <b>Prüfungsdatum</b>.
             Am schnellsten geht das direkt beim <b>Drucken</b> (Häkchen »Als Prüfung speichern« im Druck-Dialog). Von dort: laden, <b>kopieren</b> (z. B. für den nächsten Prüfungstag), nach dem Bearbeiten <b>aktualisieren</b>, drucken (Bogen, Musterlösung oder <b>Excel-Liste</b>) oder als <b>.json</b> herunterladen. Die .json-Datei lässt sich auf einem <b>anderen Gerät</b> über »Prüfung importieren« (im Prüfungen-Panel) oder »JSON laden« einlesen; beim »Laden« dort fehlende Arten werden automatisch in die Liste übernommen.</dd>
           <dt>Einstellungen</dt><dd>Passt den Druckbogen an: Titel, <b>Fußzeile</b> (zuständige Stelle, zwei Zeilen) und den Vermerk auf der Musterlösung – so ist das Werkzeug für jede zuständige Stelle nutzbar. Gilt geräteweit.</dd>
@@ -1032,7 +1032,7 @@ body{overflow-x:clip}
           <li>Die Druckbögen entsprechen den <b>offiziellen AP-Formularen</b> der Regierungspräsidien Baden-Württemberg – je nach Profil Fachwerker-, GaLaBau- oder Produktions-Formular (Spalten und Punkte aus dem Prüfungsschema).</li>
           <li><b>Gattung</b> = erstes Wort des botanischen Namens, <b>Art</b> = Rest (inkl. <i>var.</i>/<i>ssp.</i>/Sorten).</li>
           <li><b>ZP</b> kennzeichnet für die Zwischenprüfung relevante Arten.</li>
-          <li>Für Baden-Württemberg ist die <b>lineare</b> Notenskala Standard (jede Note gleiche Spannweite).</li>
+          <li>Die Note folgt dem <b>linearen Punkteschlüssel</b> nach § 12 VOAPLandw (Baden-Württemberg): Dezimalnote = 6 − 5 × Punkte ÷ Höchstpunkte.</li>
           <li>Der Speicherstatus oben rechts zeigt, ob die hinterlegte Standardliste aktiv ist oder Änderungen im Browser gespeichert sind.</li>
           <li>Fast alle Schaltflächen und Felder haben einen <b>Tooltip</b> – kurz mit der Maus darüber verweilen.</li>
         </ul>
