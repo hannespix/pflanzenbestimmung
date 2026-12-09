@@ -3583,14 +3583,23 @@ function commonsScore(file, card){
   }
   return s;
 }
-/* Nennt der DATEINAME die Pflanze? Gattung (commonsScore ≥ 1 zählt auch den deutschen Namen), die Sorte
-   bzw. Varietät oder ein Synonym der Liste (»Mahonia aquifolium 01.jpg« für Berberis aquifolium). */
-function fileNamesCard(file, card, sc){
+/* Nennt die DATEI die Pflanze? Im Dateinamen: Gattung bzw. deutscher Name (commonsScore ≥ 1), die Sorte
+   bzw. Varietät, ein Synonym der Liste (»Mahonia aquifolium 01.jpg« für Berberis aquifolium) oder das
+   eigene Art-Epitheton hinter einer anderen Gattung – die Umkombination derselben Pflanze (»Cupressus ×
+   leylandii«, »Cupressocyparis leylandii« für ×Hesperotropsis leylandii). Oder in den Commons-KATEGORIEN
+   der Datei (die Tafel der Erstbeschreibung heißt nach dem Buch, ist aber unter der Art einsortiert). */
+function fileNamesCard(file, card, sc, meta){
   if((sc==null ? commonsScore(file, card) : sc) >= 1) return true;
-  const f = deacc(String(file||"").toLowerCase().replace(/[_\-.]+/g," "));
-  const has = w => { w = deacc(String(w||"").toLowerCase().replace(/[_\-.]+/g," ").trim()); return w.length>=4 && f.indexOf(w)>=0; };
+  const flat = x => deacc(String(x||"").toLowerCase().replace(/[_\-.]+/g," ").replace(/\s+/g," ").trim());
+  const f = flat(file), has = (w, hay) => { w = flat(w); return w.length>=4 && (hay==null ? f : hay).indexOf(w)>=0; };
   if(has(cultivarName(card.a||"")) || has(infraEpithet(card.a||""))) return true;
-  return synCards(card).some(x=>has(genusOf(x)) && (!binomEpithet(x.a||"") || has(binomEpithet(x.a||""))));
+  const syn = hay => synCards(card).some(x=>has(genusOf(x), hay) && (!binomEpithet(x.a||"") || has(binomEpithet(x.a||""), hay)));
+  if(syn()) return true;
+  const epi = binomEpithet(card.a||"");
+  if(epi.length>=6 && new RegExp("(^|\\s)[A-ZÄÖÜ][a-zäöüß]{3,}\\s+(?:[x×]\\s+)?"+epi.replace(/[^a-z-]/gi,"")+"(\\s|$)").test(String(file||"").replace(/[_.]+/g," "))) return true;
+  const cats = flat(metaValue(meta, "Categories"));
+  if(cats){ const g = genusOf(card); if((has(g, cats) && (!epi || has(epi, cats))) || syn(cats)) return true; }
+  return false;
 }
 function pickCommons(d, card, artOut, q, pools){      // bester Treffer der Commons-Suche; artOut: Sammelliste für Zeichnungen/Belege (Notnagel); q: Suchweg
   const pg = (d && d.query && d.query.pages) || null; if(!pg) return null;
@@ -3600,7 +3609,7 @@ function pickCommons(d, card, artOut, q, pools){      // bester Treffer der Comm
   const volltext = bare && q===G;
   // VOLLTEXT-Suchen (ohne incategory:) treffen auch Datei-BESCHREIBUNGEN – »Anethum graveolens hortorum«
   // findet seitenweise Dateien, in deren Text die Wörter nur vorkommen. Solche Treffer zählen nur, wenn
-  // der Dateiname die Pflanze selbst nennt (fileNamesCard). Kategorie-Treffer dürfen namenlos bleiben –
+  // die Datei die Pflanze selbst nennt (fileNamesCard: Name oder Kategorien). Kategorie-Treffer dürfen namenlos bleiben –
   // dort ist die Kategorie das Signal. Sammelkarten haben ihre eigene Regel (genusNamed, Rückfall-Listen).
   const needName = !!q && q.indexOf("incategory:")<0 && !sam && !bare;
   const list = Object.keys(pg).map(k=>pg[k]).sort((a,b)=>(a.index||0)-(b.index||0));
@@ -3615,14 +3624,15 @@ function pickCommons(d, card, artOut, q, pools){      // bester Treffer der Comm
     const meta = ii.extmetadata || null;
     const cand = { thumb: ii.thumburl || ii.url, file, i, w: ii.width||0, sc: commonsScore(file, card), credit: metaCredit(meta),
               url: ii.descriptionurl || ("https://commons.wikimedia.org/wiki/File:"+encodeURIComponent(file)) };
+    // Volltext-Beifang: Die Datei nennt die Pflanze weder im Namen noch in ihren Kategorien – gilt für Fotos
+    // und für den Notnagel (Bildcheck: »Licht-Bilder … Schlossgärten Petschau« für Tsuga canadensis 'Nana',
+    // ein Foto von Podocarpus macrophyllus mit chinesischem Dateinamen für Podocarpus alpinus)
+    if(needName && !fileNamesCard(file, card, cand.sc, meta)) return;
     if(looksIllustration(file) || looksArtwork(meta)){   // kein Foto (Tafel/Herbarbeleg laut Dateiname, Kategorien oder Urheber)
       const kind = artKind(file, meta);              // → höchstens Notnagel; Karten/Scans/Etiketten gar nicht
       if(kind && artOut) artOut.push(Object.assign(cand, { kind, src:"cm", title: norm(card.g+" "+card.a) }));
       return;
     }
-    // Volltext-Beifang: Das FOTO nennt die Pflanze nicht (Zeichnungen oben bleiben als Notnagel – die Tafel der
-    // Erstbeschreibung heißt oft nach dem Buch, und sie wird nur gezeigt, wenn es gar kein Foto gibt)
-    if(needName && !fileNamesCard(file, card, cand.sc)) return;
     if(sam){                                           // Sammelkarte: sofort nur die genannte Gruppe bzw. eine erkennbare Gartenform – sonst Rückfall
       const cvStep = q===`${G} cultivar`;              // Treffer der Sortensuche gelten als Gartenform, außer sie nennen eine Wildart
       if(grp.length && groupNamed(file+" "+metaValue(meta,"Categories"), grp)) cand.sc += 3;
@@ -3834,7 +3844,7 @@ async function photoFor(card){
   const known = photoStoreLoad()[card.key];
   const genAlt = !!(known && genusLevel(card) && (known.gv||0) < GEN_V);       // vielleicht der Radweg aus Rosà – nicht als Rückfall zeigen
   const alt = !!(known && known.art && (Date.now() - (known.t||0) > ART_TTL || (known.av||0) < ART_V));   // Notnagel gealtert oder neue Quelle → neue Suche, die alte bleibt als Rückfall
-  const nameAlt = !!(known && known.src==="cm" && !known.art && !genusLevel(card) && (known.nv||0) < NAME_V && !fileNamesCard(known.file, card));
+  const nameAlt = !!(known && known.src==="cm" && !known.art && !genusLevel(card) && (known.nv||0) < NAME_V && !fileNamesCard(known.file, card));   // ohne Metadaten: im Zweifel einmal neu suchen
   if(known && !alt && !genAlt && !nameAlt) return known;   // gemerktes Bild – sofort da
   if(photoTmp.has(card.key)) return photoTmp.get(card.key);
   if(photoTried.has(card.key)) return known || null;   // in dieser Sitzung schon erfolglos gesucht

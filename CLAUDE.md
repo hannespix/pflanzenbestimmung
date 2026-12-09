@@ -3345,21 +3345,30 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       (`deArticleTitles(card).slice(0,3)`: »Garten-Dill« → auch »Gartendill«; »Kohl- / Steck-Rübe« →
       »Steck-Rübe«, »Steckrübe«, »Kohlrübe« – vorher wurde dort das halbe Wort »Kohl-« gesucht); die
       Phrasensuche auf Commons nimmt den ersten vollständigen Namen. Die Sammelkarten behalten ihren Weg.
-      (3) **Volltext-Treffer zählen nur mit der Pflanze im Dateinamen** (`needName` in `pickCommons`,
-      `fileNamesCard()`: Gattung bzw. deutscher Name über `commonsScore ≥ 1`, Sorten-/Varietätsname oder
-      ein Synonym der Liste wie »Mahonia aquifolium 01.jpg«). Suchen ohne `incategory:` treffen auch
-      Datei-Beschreibungen; ein namenloses Foto ist dort Beifang. Kategorie-Treffer dürfen namenlos
-      bleiben, Sammelkarten haben ihre eigene Regel (`genusNamed`, Rückfall-Listen), und **Zeichnungen
-      bleiben Notnagel** (die Tafel der Erstbeschreibung heißt oft nach dem Buch – Perovskia-Fall).
+      (3) **Volltext-Treffer zählen nur, wenn die Datei die Pflanze nennt** (`needName` in `pickCommons`,
+      `fileNamesCard(file, card, sc, meta)`): im Dateinamen die Gattung bzw. der deutsche Name
+      (`commonsScore ≥ 1`), der Sorten-/Varietätsname, ein Synonym der Liste (»Mahonia aquifolium 01.jpg«)
+      oder das eigene Art-Epitheton (≥ 6 Zeichen) hinter einer anderen Gattung – die Umkombination
+      derselben Pflanze (»Cupressus × leylandii«, »Cupressocyparis leylandii« für *×Hesperotropsis
+      leylandii*); oder in den **Commons-Kategorien** der Datei (die Tafel der Erstbeschreibung heißt
+      nach dem Buch, ist aber unter der Art einsortiert – Perovskia-Fall). Suchen ohne `incategory:`
+      treffen auch Datei-Beschreibungen; eine Datei, die die Pflanze nirgends nennt, ist dort Beifang –
+      das gilt für Fotos **und** für den Zeichnungs-Notnagel. Kategorie-Treffer dürfen namenlos bleiben,
+      Sammelkarten haben ihre eigene Regel (`genusNamed`, Rückfall-Listen).
       Statt den ganzen Bild-Cache zu verwerfen: `NAME_V` – ein gemerkter Commons-Treffer, dessen Datei
       die Pflanze nicht nennt, wird **einmal** neu gesucht (Marke `nv`), alles andere bleibt.
-      Geprüft: Bildcheck-Logikprobe über alle 2114 Arten (jede Art bekommt ihr Bild) und echte Suche an
-      26 Problemfällen (Dill, Osmanthus, Lonicera nitida, Perovskia, Syringa × chinensis, Mahonie,
-      Steckrübe, Weigela: 25 Fotos; ohne Bild bleibt wie bisher *Scaevola saligna*).
+      **Bildcheck auf dem GitHub-Runner** (2114 Arten): der erste Lauf mit der Regel zeigte drei
+      Statuswechsel gegenüber dem Stand vom Oktober (2105 Fotos · 1 Zeichnung · 8 ohne Bild) – zwei davon
+      waren vorher **falsche Bilder**, die jetzt wegfallen: *Podocarpus alpinus* 'BlueGem' zeigte ein Foto
+      von *P. macrophyllus* (chinesischer Dateiname aus der Phrasensuche »Steineibe«), *Tsuga canadensis*
+      'Nana' eine historische Ansicht der Schlossgärten Petschau; beide Sorten bleiben ohne Bild
+      (beschreibender Sortenname, kein Sortenfoto auf Commons). Der dritte war ein Verlust zu Unrecht:
+      die Leyland-Zypresse, deren Fotos unter den älteren Namen liegen – daher die Umkombinations-Regel.
       `tests/learn.mjs` (Block `alt111`): TIFF, Suchwege für Dill und Steckrübe, Volltext namenlos →
       nichts, gemischt → nur die benannte Datei, Kategorie namenlos erlaubt, Synonym/Sorte als Nennung,
-      namenlose Tafel bleibt Notnagel, Cache-Auffrischung genau einmal; die Löwenzahn-Suchwege tragen
-      jetzt die Titel-Varianten.
+      Tafel nur mit passenden Commons-Kategorien als Notnagel, Leyland-Zypresse über die Umkombination,
+      Podocarpus- und Petschau-Fall verworfen, kurzes Allerwelts-Epitheton zählt nicht,
+      Cache-Auffrischung genau einmal; die Löwenzahn-Suchwege tragen jetzt die Titel-Varianten.
 
 ## Offene Aufgaben (TODO)
 

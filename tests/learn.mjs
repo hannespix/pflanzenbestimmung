@@ -2202,6 +2202,10 @@ async function main() {
     const wei = { g: "Weigela", a: "'Bristol Ruby'", de: "Weigelie" };
     const beifang = ["IMG 4711 Staudenbeet im Mai.jpg", "Schlosspark Rundgang 12.jpg"];
     const tafel = ["Bulletin de la Société impériale (1841) (20246494408).jpg", { Categories: { value: "Botanical illustrations" } }];
+    const tafelArt = ["Bulletin de la Société impériale (1841) (20228837329).jpg", { Categories: { value: "Osmanthus × burkwoodii|Botanical illustrations" } }];
+    const ley = { g: "×Hesperotropsis", a: "leylandii", de: "Bastardzypresse, Leyland-Zypresse" };
+    const pod = { g: "Podocarpus", a: "alpinus 'BlueGem'", de: "Steineibe" };
+    const art2 = [];
     const file = (h) => (h ? h.file : null);
     const art = [];
     const r = {
@@ -2213,6 +2217,13 @@ async function main() {
       synonym: file(pickCommons(cmA(["Mahonia aquifolium 01.jpg"]), mah, null, "Mahonia aquifolium")),
       sorte: file(pickCommons(cmA(["Bristol Ruby flowers 3.jpg"]), wei, null, "Weigela \"Bristol Ruby\"")),
       zeichnung: file(pickCommons(cmA([tafel]), osm, art, "Osmanthus × burkwoodii")), notnagel: art.map((a) => a.kind),
+      zeichnungArt: file(pickCommons(cmA([tafelArt]), osm, art2, "Osmanthus × burkwoodii")), notnagelArt: art2.map((a) => a.kind),
+      // Bildcheck-Realfälle: Umkombination derselben Pflanze zählt, eine andere Art mit fremdem Dateinamen nicht
+      leyland: (pickCommons(cmA(["Leyland Cypress NBG.jpg", "Cupressus × leylandii OB Wrocław.jpg", "Cupressocyparis leylandii 4zz.jpg"]), ley, null, "×Hesperotropsis leylandii") || { gal: [] }).gal.length,
+      leylandFile: file(pickCommons(cmA(["Leyland Cypress NBG.jpg", "Cupressus × leylandii OB Wrocław.jpg"]), ley, null, "×Hesperotropsis leylandii")),
+      podocarpus: file(pickCommons(cmA([["沈定一手植罗汉松 02.jpg", { Categories: { value: "Podocarpus macrophyllus in China" } }]]), pod, null, "\"Steineibe\"")),
+      petschau: file(pickCommons(cmA(["Licht-Bilder H. Beaufort´sche Schlossgärten Petschau - Blatt 01-4.jpg"]), { g: "Tsuga", a: "canadensis 'Nana'", de: "Nest-Hemlocktanne" }, null, "Tsuga canadensis Nana")),
+      kurz: fileNamesCard("Syringa alba 3.jpg", { g: "Betula", a: "alba", de: "Birke" }),   // kurzes Allerwelts-Epitheton zählt nicht als Umkombination
       names: [fileNamesCard("Osmanthus burkwoodii 02.jpg", osm), fileNamesCard("IMG 4711.jpg", osm), fileNamesCard("Mahonia aquifolium 01.jpg", mah),
         fileNamesCard("Bristol Ruby flowers 3.jpg", wei), fileNamesCard("Frühlings-Duftblüte im Park.jpg", osm)],
     };
@@ -2246,8 +2257,10 @@ async function main() {
   assert(alt111.synonym === "Mahonia aquifolium 01.jpg" && alt111.sorte === "Bristol Ruby flowers 3.jpg" &&
     JSON.stringify(alt111.names) === JSON.stringify([true, false, true, true, true]),
     "Als Nennung gelten Gattung, deutscher Name, Synonym der Liste und der Sortenname: " + JSON.stringify({ synonym: alt111.synonym, sorte: alt111.sorte, names: alt111.names }));
-  assert(alt111.zeichnung === null && JSON.stringify(alt111.notnagel) === JSON.stringify(["zeichnung"]),
-    "Eine namenlose Tafel aus dem Volltext bleibt Notnagel (kein Foto, aber auch nicht verworfen): " + JSON.stringify({ z: alt111.zeichnung, n: alt111.notnagel }));
+  assert(alt111.zeichnung === null && alt111.notnagel.length === 0 && alt111.zeichnungArt === null && JSON.stringify(alt111.notnagelArt) === JSON.stringify(["zeichnung"]),
+    "Eine Tafel aus dem Volltext ist nur Notnagel, wenn ihre Commons-Kategorien die Art nennen (sonst Beifang): " + JSON.stringify({ n: alt111.notnagel, na: alt111.notnagelArt }));
+  assert(alt111.leyland === 2 && alt111.leylandFile === "Cupressus × leylandii OB Wrocław.jpg" && alt111.podocarpus === null && alt111.petschau === null && alt111.kurz === false,
+    "Umkombination derselben Pflanze (»Cupressus × leylandii«) zählt als Nennung; fremde Art mit fremdem Dateinamen und Garten-Ansichten nicht: " + JSON.stringify({ l: alt111.leyland, lf: alt111.leylandFile, p: alt111.podocarpus, t: alt111.petschau, k: alt111.kurz }));
   assert(alt111.cache.a === "Osmanthus burkwoodii 02.jpg" && alt111.cache.nv === 1 && alt111.cache.nachA === 1 && alt111.cache.b === alt111.cache.a && alt111.cache.nachB === 1 &&
     alt111.cache.c === "Hortus Haren 24.jpg" && alt111.cache.nachC === 1 && alt111.cache.d === "Irgendein Artikelbild.jpg" && alt111.cache.nachD === 1,
     "Gemerkter namenloser Commons-Treffer: genau einmal neu suchen; schon geprüfte (nv) und Artikelbilder bleiben: " + JSON.stringify(alt111.cache));
