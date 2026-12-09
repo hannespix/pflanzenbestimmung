@@ -2182,6 +2182,32 @@ function renderPrintCols(){
     savePrintColsOff(); renderPrintCols();
   });
 }
+/* Gruppen der Lernliste in der gewählten Ansicht (listSort) – gemeinsame Quelle für Druckliste und
+   Excel-Export: Thema in Lernreihenfolge bzw. Familie alphabetisch (Arten darin botanisch sortiert),
+   A–Z flach mit Anfangsbuchstaben. → [{key, label, cards}] */
+function listGroups(p){
+  const groups=[];
+  if(listSort==="bot" || listSort==="de"){
+    const keyf = listSort==="bot" ? (c=>norm(c.g+" "+c.a)) : (c=>norm(c.de)||norm(c.g+" "+c.a));
+    const arr=p.slice().sort((a,b)=> keyf(a).localeCompare(keyf(b),"de"));
+    let cur=null;
+    for(const c of arr){
+      const L=(deacc(keyf(c)).charAt(0)||"·").toUpperCase();
+      if(!cur || cur.key!==L){ cur={key:L, label:L, cards:[]}; groups.push(cur); }
+      cur.cards.push(c);
+    }
+  } else {
+    const byFam=listSort==="familie";
+    const gm=new Map();
+    p.forEach(c=>{ const k=dimKey(c); if(!gm.has(k)) gm.set(k,[]); gm.get(k).push(c); });
+    const keys=[...gm.keys()].sort((a,b)=> byFam ? a.localeCompare(b,"de") : (themeRank(a)-themeRank(b) || a.localeCompare(b,"de")));
+    for(const k of keys){
+      const arr=gm.get(k).slice().sort((a,b)=> norm(a.g+" "+a.a).localeCompare(norm(b.g+" "+b.a),"de"));
+      groups.push({key:k, label:`${k} · ${arr.length} ${arr.length===1?"Art":"Arten"}`, cards:arr});
+    }
+  }
+  return groups;
+}
 function buildPrintList(){
   const host=$("#printList"); if(!host) return 0;
   const fam=printFamily();
@@ -2255,28 +2281,7 @@ function buildPrintList(){
 
   // Gruppierung/Reihenfolge folgt der in der Liste gewählten Ansicht (listSort); je Gruppe
   // (Thema, Familie oder Anfangsbuchstabe) entsteht eine eigene Tabelle
-  const groups=[];
-  if(listSort==="bot" || listSort==="de"){
-    // flach, alphabetisch, mit Anfangsbuchstaben-Bändern
-    const keyf = listSort==="bot" ? (c=>norm(c.g+" "+c.a)) : (c=>norm(c.de)||norm(c.g+" "+c.a));
-    const arr=p.slice().sort((a,b)=> keyf(a).localeCompare(keyf(b),"de"));
-    let cur=null;
-    for(const c of arr){
-      const L=(deacc(keyf(c)).charAt(0)||"·").toUpperCase();
-      if(!cur || cur.label!==L){ cur={label:L, cards:[]}; groups.push(cur); }
-      cur.cards.push(c);
-    }
-  } else {
-    // nach Thema oder botanischer Familie gruppieren
-    const byFam=listSort==="familie";
-    const gm=new Map();
-    p.forEach(c=>{ const k=dimKey(c); if(!gm.has(k)) gm.set(k,[]); gm.get(k).push(c); });
-    const keys=[...gm.keys()].sort((a,b)=> byFam ? a.localeCompare(b,"de") : (themeRank(a)-themeRank(b) || a.localeCompare(b,"de")));
-    for(const k of keys){
-      const arr=gm.get(k).slice().sort((a,b)=> norm(a.g+" "+a.a).localeCompare(norm(b.g+" "+b.a),"de"));
-      groups.push({label:`${k} · ${arr.length} ${arr.length===1?"Art":"Arten"}`, cards:arr});
-    }
-  }
+  const groups=listGroups(p);
   // Thema/Familie: eine Tabelle je Gruppe, Kopf = Spaltenköpfe + Band (wiederholt sich je Seite –
   // eine Fortsetzungsseite nennt so ihr Thema). Folge-Gruppen (.cont) bekommen den kompakten
   // Spaltenkopf; .pbrk = Opt-in »jede Gruppe auf neuer Seite« (ab der zweiten Gruppe, sonst
@@ -2323,6 +2328,51 @@ function printList(){
   const tm=setTimeout(restore,120000);        // Sicherheitsnetz, falls afterprint ausbleibt (mobile Browser)
   document.title=t;
   window.print();
+}
+
+/* Excel-Export der Lernliste (Knopf neben »Liste drucken«): dieselbe gefilterte Menge, Reihenfolge und
+   Spaltenwahl wie die Druckliste – als saubere Tabelle, eine Zeile je Art; in der Themen-Ansicht steht
+   das Thema als Spalte (in Excel filter- und sortierbar), Familie und Synonyme kommen dazu (außer bei
+   »nur Prüfungsstoff«), die Namensherkunft nur, wenn sie auch gedruckt würde. Geschrieben ohne
+   Bibliothek (xlsxWrite in shared.js); am Handy über das Teilen-Menü, sonst als Download. */
+function exportLernliste(){
+  const fam=printFamily();
+  if(!printColsOff) loadPrintColsOff();
+  const cols=PRINT_COLS[fam].filter(c=>!printColsOff.has(c[0]));
+  const showZP=!printColsOff.has("zp"), showChk=!printColsOff.has("chk");
+  const { p, raw, term } = listFiltered();
+  const cards=listGroups(p).flatMap(g=>g.cards);
+  if(!cards.length){ toast("Keine Arten im aktuellen Filter",true); return null; }
+  const exam=examOnlyActive(), wantEty=printEtyOn();
+  const H=t=>({v:t,s:"h"}), I=t=>norm(t)?{v:norm(t),s:"i"}:null, S=t=>norm(t)||null, C=t=>t?{v:t,s:"c"}:null, B=t=>({v:t,s:"b"}), W=t=>norm(t)?{v:norm(t),s:"wrap"}:null;
+  const defs=[{k:"nr",h:"Nr.",w:5,f:(c,i)=>({v:i+1,s:"c"})}];
+  if(listSort==="thema") defs.push({k:"thema",h:"Thema",w:26,f:c=>S(c.thema||"Ohne Thema")});
+  for(const [k] of cols) defs.push(
+    k==="g" ? {k,h:"Gattung",w:18,f:c=>I(c.g)} :
+    k==="a" ? {k,h:"Art",w:28,f:c=>I(artShown(c.a))} :
+    k==="fam" ? {k,h:"Familie",w:24,f:c=>S(c.fam)} : {k,h:"Deutscher Name",w:30,f:c=>S(c.de)});
+  if(!cols.some(c=>c[0]==="fam") && !exam) defs.push({k:"fam",h:"Familie",w:24,f:c=>S(c.fam)});
+  if(showZP) defs.push({k:"zp",h:"ZP",w:5,f:c=>C(c.zp?"ZP":"")});
+  if(!exam) defs.push({k:"syn",h:"Synonyme",w:32,f:c=>S(c.syn)});
+  if(wantEty) defs.push({k:"ety",h:"Namensherkunft",w:60,f:c=>W(nameEtymology(c.g,c.a).map(pp=>pp.t+" – "+pp.d).join(" · "))});
+  if(showChk) defs.push({k:"chk",h:"gelernt",w:9,f:()=>null});
+  const rows=[defs.map(d=>H(d.h)), ...cards.map((c,i)=>defs.map(d=>d.f(c,i)))];
+  const filt=[];
+  if(groupsView() && listCats.size) filt.push((listSort==="familie"?"Familie: ":"Thema: ")+[...listCats].join(", "));
+  if($("#onlyzp") && $("#onlyzp").checked) filt.push("nur ZP-relevant");
+  if(term) filt.push("Suche: »"+raw+"«");
+  const heute=new Date().toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"});
+  const info=[["Lernliste",profilLabel()],["Arten",cards.length],["Sortiert nach",SORT_LABEL[listSort]||"Thema"],
+    ["Filter",filt.length?filt.join(" · "):"keiner"],
+    ["Spalten","wie der Prüfungsbogen: "+cols.map(c=>c[1]+" ("+c[2]+")").join(", ")+(exam?" · nur Prüfungsstoff":"")],
+    ["Quelle","Artnamen unverändert aus der amtlichen Prüfungsliste der Regierungspräsidien Baden-Württemberg"]];
+  if(listSort==="thema" || wantEty) info.push(["Hinweis",(listSort==="thema"?"Thema":"")+(listSort==="thema"&&wantEty?" und ":"")+(wantEty?"Namensherkunft":"")+" – automatisch erzeugte Lernhilfe, ohne Gewähr; verbindlich ist allein die amtliche Prüfungsliste"]);
+  info.push(["Exportiert am",heute],["Erzeugt mit","Pflanzenkenntnis · Lern-Tool (pflanze-bw.de)"]);
+  const name=`pflanze-bw-lernliste-${profileId}-${todayISO()}.xlsx`;
+  saveBlobFile(xlsxWrite([{ name:"Lernliste", head:true, landscape:defs.length>6, cols:defs.map(d=>d.w), rows },
+    { name:"Info", cols:[18,90], rows:info.map(([k,v])=>[B(k), typeof v==="number"?v:W(v)]) }], {title:`Lernliste · ${profilLabel()}`}), name, XLSX_MIME, "Lernliste · Excel");
+  toast(`Excel-Liste gespeichert (${cards.length} ${cards.length===1?"Art":"Arten"})`);
+  return {name, n:cards.length, cols:defs.map(d=>d.k)};
 }
 
 /* Modus anwenden: Liste zeigt sofort die Nachschlage-Liste (ohne »Sitzung starten«) */
@@ -4794,6 +4844,7 @@ function wire(){
   };
   $("#listSearch").oninput=()=>{ if(mode==="list") renderList(); };
   if($("#btnPrintList")) $("#btnPrintList").onclick=printList;
+  if($("#btnXlsxList")) $("#btnXlsxList").onclick=exportLernliste;   // Lernliste als Excel
   // Druckoptionen (Spalten, Namensherkunft) leben im Listen-Akkordeon (renderListControls)
   $("#modeTabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{
     if(b.dataset.mode==="list" && mode!=="list") lastLearnMode=mode;   // Rückweg aus der Liste
@@ -5048,6 +5099,7 @@ window.__swUpdate=swUpdate; window.__swReloadHook=fn=>{ swReload = fn || (()=>{ 
 window.wikiCandidates=wikiCandidates;
 window.searchName=searchName;
 window.buildPrintList=buildPrintList;
+window.exportLernliste=exportLernliste; window.listGroups=listGroups;   // Excel-Export der Lernliste (Tests)
 window.printEcoOn=printEcoOn;   // für Tests: sparsam drucken
 window.themeOf=themeOf;
 window.usablePhoto=usablePhoto;

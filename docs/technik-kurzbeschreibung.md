@@ -23,14 +23,15 @@ Prüfungswerkzeug — der einzige interne Verweis führt auf Impressum/Datenschu
 - **Statische Dateien, kein Server.** Jede Anwendung ist **eine einzige HTML-Datei**, die
   Programm, Gestaltung und Pflanzendaten vollständig enthält: Lernanwendung rund 670 KB,
   Prüfungswerkzeug rund 1,3 MB (davon 624 KB Excel-Bibliothek, die erst beim ersten Import
-  oder Export ausgewertet wird), Rechtliches rund 32 KB; komprimiert gehen etwa 205 KB bzw. 445 KB über
+  ausgewertet wird), Rechtliches rund 32 KB; komprimiert gehen etwa 205 KB bzw. 445 KB über
   die Leitung.
 - **Kein Backend, keine Datenbank, keine Anmeldung, keine Nutzerkonten.** Alles rechnet im
   Browser. Es gibt keinen Serverprozess, der betrieben, aktualisiert oder abgesichert werden
   müsste — ein beliebiger Webserver, der Dateien ausliefert, genügt.
 - **Kein Framework, keine Nachlade-Dienste (CDN).** HTML, CSS und JavaScript ohne React,
-  Vue o. ä. Einzige eingebettete Fremdbibliothek: SheetJS für den Excel-Import und den
-  Excel-Export der Prüfungsliste, nur im Prüfungswerkzeug. Den Code, den beide Anwendungen gleichermaßen brauchen (Speicher-Wrapper,
+  Vue o. ä. Einzige eingebettete Fremdbibliothek: SheetJS für den Excel-Import, nur im
+  Prüfungswerkzeug; die Excel-Ausgaben (Prüfung, Gesamtliste, Lernliste) schreibt ein eigener
+  kleiner Schreiber ohne Bibliothek (`src/shared.js`). Den Code, den beide Anwendungen gleichermaßen brauchen (Speicher-Wrapper,
   Symbole, Wikipedia-Abruf, Namensherleitung, Bild-Großansicht), gibt es nur einmal
   (`src/shared.js`); der Build stellt ihn beiden Anwendungen voran.
 - **Installierbar und offline nutzbar** (PWA): Nach dem ersten Aufruf funktioniert die

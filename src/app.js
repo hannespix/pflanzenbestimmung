@@ -783,53 +783,46 @@ function printSheet(mode,ex){ // ex optional: soeben gespeicherte/aktualisierte 
   window.print();
 }
 
-/* Excel-Export der Prüfung (dritte Variante im Druck-Dialog). SheetJS steckt ohnehin für den
-   Import in der Seite (ensureXLSX) und kann auch schreiben – kein Netz, keine weitere Bibliothek.
-   Drei Blätter: »Pflanzenliste« (Musterlösung als Tabelle, filterbar), »Bogen« (leerer Bogen in
-   Schema-Reihenfolge mit Punktespalte, Summe, Prozent und Note nach dem linearen BW-Schlüssel als
-   Formeln) und »Info« (Angaben zur Prüfung). ctx wie bei buildSheet (gespeicherte Prüfung) oder
-   leer = aktuelle Auswahl. Dateiname wie die Prüfungs-JSON: pruefung_<profil>_<datum>.xlsx. */
-const XLSX_MIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+/* Excel-Export der Prüfung (dritte Variante im Druck-Dialog). Geschrieben mit dem eigenen kleinen
+   Schreiber xlsxWrite (shared.js, kein SheetJS nötig) – gestaltet: grüne Kopfzeile, botanische Namen
+   kursiv, fixierte Kopfzeile, Autofilter, Spaltenbreiten, Druckeinrichtung. Drei Blätter:
+   »Pflanzenliste« (Musterlösung als Tabelle), »Bogen« (leerer Bogen in Schema-Reihenfolge mit
+   Punktespalte, Summe, Prozent und Note nach dem linearen BW-Schlüssel als Formeln) und »Info«
+   (Angaben zur Prüfung). ctx wie bei buildSheet (gespeicherte Prüfung) oder leer = aktuelle Auswahl.
+   Dateiname wie die Prüfungs-JSON: pruefung_<profil>_<datum>.xlsx. */
+const XH=t=>({v:t,s:"h"}), XI=t=>norm(t)?{v:norm(t),s:"i"}:null, XS=t=>norm(t)||null, XC=t=>t?{v:t,s:"c"}:null, XB=t=>({v:t,s:"b"}), XW=t=>norm(t)?{v:norm(t),s:"wrap"}:null;
+const xInfoSheet=(rows,w)=>({ name:"Info", cols:[w||34,80], rows:rows.map(([k,v])=>[XB(k), typeof v==="number"?v:XW(v)]) });
 function exportXlsx(ctx){
   ctx=ctx||{};
   const plants=ctx.plants||selectedPlants();
   if(!plants.length){ toast("Erst Arten auswählen",true); return null; }
-  if(!ensureXLSX()){ toast("Excel-Bibliothek konnte nicht geladen werden",true); return null; }
   const sch=ctx.schema||schema, def=ctx.def||PROFILE_DEFS[profileId], fam=sheetFamily(def);
   const cols=(sch.cols||[]).filter(c=>c.pts>0);
   const per=cols.reduce((s,c)=>s+(c.pts||0),0), maxP=plants.length*per;
   const date=ctx.date||todayISO();
-  const U=XLSX.utils, wb=U.book_new();
 
   // Blatt 1: Pflanzenliste (Musterlösung als Tabelle – alle Angaben, Kopfzeile mit Filter)
-  const head=["Nr.","Gattung","Art","Familie","Deutscher Name","Kategorie","ZP","Synonyme"];
-  const nn=v=>norm(v)||null;   // leere Felder als leere Zellen, nicht als Leerstrings
-  const rows=plants.map((p,i)=>[i+1,nn(p.gattung),nn(p.art),nn(p.familie),nn(p.deutscher_name),nn(p.kategorie),p.zp?"ZP":null,nn(p.synonyme)]);
-  const ws1=U.aoa_to_sheet([head,...rows]);
-  ws1["!cols"]=[5,18,28,24,30,20,5,32].map(w=>({wch:w}));
-  ws1["!autofilter"]={ref:U.encode_range({s:{r:0,c:0},e:{r:rows.length,c:head.length-1}})};
-  U.book_append_sheet(wb,ws1,"Pflanzenliste");
+  const liste={ name:"Pflanzenliste", head:true, landscape:true, cols:[5,18,28,24,30,20,5,32],
+    rows:[["Nr.","Gattung","Art","Familie","Deutscher Name","Kategorie","ZP","Synonyme"].map(XH),
+      ...plants.map((p,i)=>[{v:i+1,s:"c"}, XI(p.gattung), XI(p.art), XS(p.familie), XS(p.deutscher_name), XS(p.kategorie), XC(p.zp?"ZP":""), XS(p.synonyme)])] };
 
   // Blatt 2: Bogen (leer) – Spalten und Punkte wie auf dem Prüfungsbogen, darunter Auswertung als Formeln
   const lbl=SHEET_COL_LABEL[fam==="fw"?"fw":"std"];
   const head2=["Nr.",...cols.map(c=>`${lbl[c.key]||FIELD_LABEL[c.key]||c.key} (${fmtPts(c.pts)} P.)`),"Punkte"];
   const pad=cols.map(()=>null);
-  const rows2=plants.map((p,i)=>[i+1,...pad,null]);
-  const pc=U.encode_col(head2.length-1), last=rows2.length+1, sumRow=last+2;   // Zeile der Gesamtsumme (1-basiert): Kopf, Daten, Leerzeile, Summe
+  const rows2=plants.map((p,i)=>[{v:i+1,s:"c"},...pad,null]);
+  const pc=xlsxCol(head2.length-1), last=rows2.length+1, sumRow=last+2;   // Zeile der Gesamtsumme (1-basiert): Kopf, Daten, Leerzeile, Summe
   const lin=scaleLin(sch.scale||scaleCfg);
-  const sumRef=`${pc}${sumRow}`, pct=`${sumRef}*100/${maxP}`;
+  const pct=`${pc}${sumRow}*100/${maxP}`;
   const noteF=`IF(${pct}>=${lin[0]},1,IF(${pct}>=${lin[1]},2,IF(${pct}>=${lin[2]},3,IF(${pct}>=${lin[3]},4,IF(${pct}>=${lin[4]},5,6)))))`;
-  const ws2=U.aoa_to_sheet([head2,...rows2,
-    [],   // Leerzeile vor der Auswertung
-    // Formelzellen mit Startwert (leerer Bogen: 0 Punkte, 0 %, Note 6) – SheetJS 0.18.5 schreibt
-    // Zellen ohne Wert nicht, und Excel zeigt bis zur Neuberechnung den gespeicherten Wert.
-    ["Gesamtpunkte",...pad,{t:"n",v:0,f:`SUM(${pc}2:${pc}${last})`}],
-    ["davon maximal",...pad,maxP],
-    ["Prozent",...pad,{t:"n",v:0,f:`IF(${maxP}>0,ROUND(${pct},1),0)`}],
-    ["Note (linear, Baden-Württemberg)",...pad,{t:"n",v:6,f:noteF}],
-    ["Notenschlüssel",...pad,gradeKeyText(sch.scale||scaleCfg,maxP)]]);
-  ws2["!cols"]=[{wch:5},...cols.map(()=>({wch:30})),{wch:10}];
-  U.book_append_sheet(wb,ws2,"Bogen");
+  // Formelzellen mit Startwert (leerer Bogen: 0 Punkte, 0 %, Note 6); Excel rechnet beim Öffnen und Eintragen neu
+  const bogen={ name:"Bogen", head:true, landscape:cols.length>3, cols:[5,...cols.map(()=>30),10],
+    rows:[head2.map(XH), ...rows2, [],
+      [XB("Gesamtpunkte"),...pad,{v:0,f:`SUM(${pc}2:${pc}${last})`,s:"b"}],
+      [XB("davon maximal"),...pad,maxP],
+      [XB("Prozent"),...pad,{v:0,f:`IF(${maxP}>0,ROUND(${pct},1),0)`}],
+      [XB("Note (linear, Baden-Württemberg)"),...pad,{v:6,f:noteF,s:"b"}],
+      [XB("Notenschlüssel"),...pad,gradeKeyText(sch.scale||scaleCfg,maxP)]] };
 
   // Blatt 3: Info (Angaben zur Prüfung, wie Kopf und Fuß der Musterlösung)
   const foot=[settings&&settings.stelle1,settings&&settings.stelle2].filter(x=>norm(x)).join(" · ");
@@ -841,13 +834,32 @@ function exportXlsx(ctx){
   if(foot) info.push(["Zuständige Stelle",foot]);
   info.push(["Exportiert am",fmtDate(todayISO())],["Erzeugt mit","Pflanzenkenntnis · Prüfungswerkzeug (pflanze-bw.de/pruefung)"],
     ["Hinweis","Blatt »Pflanzenliste« enthält die Lösung – nur für Prüfende."]);
-  const ws3=U.aoa_to_sheet(info); ws3["!cols"]=[{wch:40},{wch:70}];
-  U.book_append_sheet(wb,ws3,"Info");
 
   const name=`pruefung_${ctx.profileId||profileId}_${date}.xlsx`;
-  downloadText(XLSX.write(wb,{bookType:"xlsx",type:"array"}), name, XLSX_MIME);
+  saveBlobFile(xlsxWrite([liste,bogen,xInfoSheet(info)],{title:`${sheetTitleFor(fam)} · ${fmtDate(date)}`}), name, XLSX_MIME, "Prüfung · Excel-Liste");
   toast(`Excel-Liste gespeichert (${plants.length} Pflanzen · ${name})`);
-  return {name,plants:plants.length,sheets:wb.SheetNames.slice()};
+  return {name,plants:plants.length,sheets:["Pflanzenliste","Bogen","Info"]};
+}
+
+/* Gesamt-Export (Verwaltung → Liste): die ganze Liste des Profils als Excel-Datei – alle Arten mit
+   allen Angaben, in der Reihenfolge der Anzeige (Kategorien wie in der Liste, darin die
+   Listenreihenfolge), unabhängig von Suche und Filter. Dateiname wie die JSON-Sicherung. */
+function exportListXlsx(){
+  if(!cache.length){ toast("Keine Arten in der Liste – erst eine Liste importieren",true); return null; }
+  const def=PROFILE_DEFS[profileId];
+  const items=cache.map((p,i)=>[p,i]).sort((a,b)=> katRank(a[0].kategorie||"—")-katRank(b[0].kategorie||"—") || (a[0].kategorie||"").localeCompare(b[0].kategorie||"") || a[1]-b[1]).map(x=>x[0]);
+  const rows=[["Nr.","Gattung","Art","Familie","Deutscher Name","Kategorie","ZP","Synonyme","Bemerkungen"].map(XH),
+    ...items.map((p,i)=>[{v:i+1,s:"c"}, XI(p.gattung), XI(p.art), XS(p.familie), XS(p.deutscher_name), XS(p.kategorie), XC(p.zp?"ZP":""), XS(p.synonyme), XS(p.bemerkungen)])];
+  const kats=new Set(items.map(p=>norm(p.kategorie)).filter(Boolean)), zp=items.filter(p=>p.zp).length, date=todayISO();
+  const info=[["Liste",`${def.fr} · ${def.niveau}`],["Arten",items.length],["davon ZP",zp],["Kategorien",kats.size],
+    ["Stand", isSeed ? "Hinterlegte Standardliste (amtliche Prüfungsliste, unverändert)" : "Auf diesem Gerät bearbeitete Liste – kann von der hinterlegten Prüfungsliste abweichen"],
+    ["Reihenfolge","wie in der Liste: nach Kategorie, darin in Listenreihenfolge"],
+    ["Exportiert am",fmtDate(date)],["Erzeugt mit","Pflanzenkenntnis · Prüfungswerkzeug (pflanze-bw.de/pruefung)"]];
+  const name=`pflanzenliste_${profileId}_${date}.xlsx`;
+  saveBlobFile(xlsxWrite([{ name:"Pflanzenliste", head:true, landscape:true, cols:[5,18,28,24,30,20,5,32,32], rows }, xInfoSheet(info,18)],
+    {title:`Pflanzenliste · ${def.fr} · ${def.niveau}`}), name, XLSX_MIME, "Pflanzenliste · Excel");
+  toast(`Excel-Liste gespeichert (${items.length} Arten · ${name})`);
+  return {name, plants:items.length};
 }
 
 /* ============================================================
@@ -2025,6 +2037,7 @@ function wire(){
     bar.hidden=true; admSync(false);
   });
   $("#btnImport").onclick=pickExcel;
+  $("#btnExport").onclick=exportListXlsx;   // Gesamt-Export der Profil-Liste als Excel
   $("#btnAdd").onclick=()=>openEdit(null);
   $("#btnGrade").onclick=openGrader;
   $("#gPts").addEventListener("input",renderGrader);
@@ -2247,6 +2260,7 @@ window.resetToDefault=resetToDefault;
 window.importJsonData=importJsonData; // für Datei-Import und Smoke-Test
 window.importJsonText=importJsonText; // Smoke-Test: Lernstand-Datei des Lern-Tools wird abgewiesen
 window.exportXlsx=exportXlsx;           // Excel-Export der Prüfung (Druck-Dialog), Smoke-Test
+window.exportListXlsx=exportListXlsx;   // Gesamt-Export der Liste (Verwaltung), Smoke-Test
 function swIdle(){ return selection.length===0 && !document.querySelector(".scrim.open, .infoscrim, .lbscrim") && document.visibilityState!=="hidden"; }
 window.__swUpdate=swUpdate; window.__swReloadHook=fn=>{ swReload = fn || (()=>{ try{ location.reload(); }catch(e){} }); };
 window.__setJsonp=fn=>{ jsonp = fn || ((...a)=>jsonpGet(...a)); };   // Smoke-Test: Wikipedia-Antworten ohne Netz vorgeben

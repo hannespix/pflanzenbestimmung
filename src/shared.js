@@ -111,6 +111,149 @@ function downloadText(text,name,mime){
 
 function printEcoOn(){ return store.get(LS_PREFIX+"printeco")==="1"; }       // opt-in: sparsam drucken (ohne Farbflächen, kompakt)
 
+/* ---------- Excel-Ausgabe ohne Bibliothek (.xlsx) ----------
+   Beide Werkzeuge schreiben Excel-Dateien (Prüfung, Gesamtliste, Lernliste). SheetJS steckt nur im
+   Prüfungswerkzeug (Import) und wäre für das Lern-Tool mit 624 KB zu groß – eine .xlsx ist aber nur
+   ein ZIP mit wenigen XML-Teilen (ECMA-376). Hier das Nötige in gut 100 Zeilen: ZIP ohne Kompression
+   (CRC-32), Arbeitsmappe, Blätter mit Inline-Strings, Zahlen und Formeln, ein kleines Stylesheet
+   (Kopfzeile, Gruppen-Band, kursiv, fett, zentriert, Umbruch), Spaltenbreiten, fixierte Kopfzeile,
+   Autofilter und Druckeinrichtung (A4, eine Seite breit, Kopfzeile wiederholt sich je Seite).
+   xlsxWrite(sheets, meta) → Uint8Array
+     sheets: [{ name, cols:[Breite je Spalte in Zeichen], rows:[[Zelle, …], …],
+                head:true (erste Zeile ist Kopf: fixiert, Autofilter, Drucktitel), landscape:true }]
+     Zelle:  string | number | null | { v, f:"Formel", s:"h"|"band"|"i"|"b"|"ib"|"c"|"wrap" }
+     meta:   { title, creator }
+   Element-Reihenfolgen nach Schema (Excel ist da streng); gegen LibreOffice (Import, Neuberechnung
+   der Formeln) und die SheetJS-Leseseite geprüft. */
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const XLSX_STYLE = { h:1, i:2, band:3, b:4, c:5, wrap:6, ib:7 };   // Index in cellXfs (xlsxStylesXml)
+const xmlEsc = s => String(s==null?"":s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,"").replace(/[&<>"]/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+function xlsxCol(i){ let s=""; for(let n=i+1; n>0; n=Math.floor((n-1)/26)) s=String.fromCharCode(65+(n-1)%26)+s; return s; }
+function xlsxSheetName(name, taken){                    // ≤ 31 Zeichen, ohne [ ] : * ? / \, je Mappe eindeutig
+  const base=norm(String(name||"")).replace(/[\\\/*?:\[\]]/g," ").replace(/^'+|'+$/g,"").slice(0,31) || "Blatt";
+  let k=base, i=2; while(taken.has(k.toLowerCase())) k=base.slice(0,28)+" "+(i++);
+  taken.add(k.toLowerCase()); return k;
+}
+function xlsxSheetXml(sh){
+  const rows=sh.rows||[], nCols=Math.max(1, (sh.cols||[]).length, ...rows.map(r=>r.length));
+  const last=xlsxCol(nCols-1)+Math.max(1, rows.length);
+  const cell=(c,r,i)=>{
+    if(c==null||c==="") return "";
+    const o=(typeof c==="object")?c:{v:c};
+    if(o.v==null&&!o.f) return "";
+    const ref=xlsxCol(i)+(r+1), s=XLSX_STYLE[o.s]?` s="${XLSX_STYLE[o.s]}"`:"";
+    if(o.f) return `<c r="${ref}"${s}><f>${xmlEsc(o.f)}</f><v>${typeof o.v==="number"&&isFinite(o.v)?o.v:0}</v></c>`;
+    if(typeof o.v==="number") return isFinite(o.v)?`<c r="${ref}"${s}><v>${o.v}</v></c>`:"";
+    if(typeof o.v==="boolean") return `<c r="${ref}"${s} t="b"><v>${o.v?1:0}</v></c>`;
+    const t=String(o.v); if(!t) return "";
+    return `<c r="${ref}"${s} t="inlineStr"><is><t${/^\s|\s$/.test(t)?' xml:space="preserve"':""}>${xmlEsc(t)}</t></is></c>`;
+  };
+  const data=rows.map((r,ri)=>`<row r="${ri+1}">${r.map((c,ci)=>cell(c,ri,ci)).join("")}</row>`).join("");
+  const cols=(sh.cols&&sh.cols.length)?`<cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${Math.max(2,+w||10)}" customWidth="1"/>`).join("")}</cols>`:"";
+  const head=!!sh.head&&rows.length>1;
+  const view=head
+    ? `<sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView>`
+    : `<sheetView workbookViewId="0"/>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`+
+    `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${last}"/><sheetViews>${view}</sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}`+
+    `<sheetData>${data}</sheetData>${head?`<autoFilter ref="A1:${last}"/>`:""}`+
+    `<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>`+
+    `<pageSetup paperSize="9" orientation="${sh.landscape?"landscape":"portrait"}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+}
+function xlsxStylesXml(){
+  const font=(pre,color)=>`<font>${pre}<sz val="11"/>${color?`<color rgb="${color}"/>`:""}<name val="Calibri"/><family val="2"/></font>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`+
+    `<fonts count="5">${font("")}${font("<b/>","FFFFFFFF")}${font("<i/>")}${font("<b/>")}${font("<b/><i/>")}</fonts>`+
+    `<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>`+
+    `<fill><patternFill patternType="solid"><fgColor rgb="FF2F5D3A"/><bgColor indexed="64"/></patternFill></fill>`+
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFE9F1E6"/><bgColor indexed="64"/></patternFill></fill></fills>`+
+    `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFB7C9B0"/></bottom><diagonal/></border></borders>`+
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`+
+    `<cellXfs count="8">`+
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>`+
+    `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>`+
+    `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>`+
+    `<xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>`+
+    `<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>`+
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf>`+
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`+
+    `<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>`+
+    `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>`+
+    `<dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium9" defaultPivotStyle="PivotStyleLight16"/></styleSheet>`;
+}
+function xlsxWorkbookXml(shs){
+  const q=n=>"'"+n.replace(/'/g,"''")+"'", names=[];
+  shs.forEach((sh,i)=>{
+    const rows=sh.rows||[]; if(!(sh.head&&rows.length>1)) return;
+    const nCols=Math.max(1,(sh.cols||[]).length,...rows.map(r=>r.length));
+    names.push(`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${xmlEsc(q(sh.name))}!$A$1:$${xlsxCol(nCols-1)}$${rows.length}</definedName>`);
+    names.push(`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xmlEsc(q(sh.name))}!$1:$1</definedName>`);
+  });
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`+
+    `<workbookPr/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="14000" activeTab="0"/></bookViews>`+
+    `<sheets>${shs.map((sh,i)=>`<sheet name="${xmlEsc(sh.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets>`+
+    (names.length?`<definedNames>${names.join("")}</definedNames>`:"")+`<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
+}
+const CRC32_T=(()=>{ const t=new Int32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); t[n]=c; } return t; })();
+function crc32(u8){ let c=-1; for(let i=0;i<u8.length;i++) c=CRC32_T[(c^u8[i])&255]^(c>>>8); return (c^-1)>>>0; }
+function zipStore(files){                                // files: [{name, data:Uint8Array}] → ZIP ohne Kompression (Methode 0)
+  const enc=new TextEncoder(), parts=[], cd=[]; let off=0;
+  const d=new Date(), dosTime=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1), dosDate=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+  const u16=v=>[v&255,(v>>>8)&255], u32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+  for(const f of files){
+    const name=enc.encode(f.name), data=f.data, crc=crc32(data);
+    const head=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(dosTime),...u16(dosDate),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)]);
+    parts.push(head,name,data);
+    cd.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(dosTime),...u16(dosDate),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]), name);
+    off+=head.length+name.length+data.length;
+  }
+  const cdLen=cd.reduce((s,p)=>s+p.length,0);
+  const eocd=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cdLen),...u32(off),...u16(0)]);
+  const out=new Uint8Array(off+cdLen+eocd.length); let p=0;
+  for(const part of parts.concat(cd,[eocd])){ out.set(part,p); p+=part.length; }
+  return out;
+}
+function xlsxWrite(sheets, meta){
+  meta=meta||{}; const enc=new TextEncoder(), taken=new Set();
+  const shs=(sheets||[]).map((s,i)=>Object.assign({}, s, {name:xlsxSheetName(s.name||("Blatt "+(i+1)), taken)}));
+  if(!shs.length) shs.push({name:"Blatt 1", rows:[]});
+  const XML='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', creator=meta.creator||"Pflanzenkenntnis (pflanze-bw.de)";
+  const now=new Date().toISOString().replace(/\.\d{3}Z$/,"Z");
+  const ct=XML+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`+
+    `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>`+
+    shs.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")+
+    `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`+
+    `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>`+
+    `<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
+  const rels=XML+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
+  const wbRels=XML+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`+
+    shs.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")+
+    `<Relationship Id="rId${shs.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const core=XML+`<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">`+
+    `<dc:title>${xmlEsc(meta.title||"")}</dc:title><dc:creator>${xmlEsc(creator)}</dc:creator><cp:lastModifiedBy>${xmlEsc(creator)}</cp:lastModifiedBy>`+
+    `<dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`;
+  const app=XML+`<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>${xmlEsc(creator)}</Application></Properties>`;
+  const files=[["[Content_Types].xml",ct],["_rels/.rels",rels],["docProps/app.xml",app],["docProps/core.xml",core],
+    ["xl/workbook.xml",xlsxWorkbookXml(shs)],["xl/_rels/workbook.xml.rels",wbRels],["xl/styles.xml",xlsxStylesXml()]]
+    .concat(shs.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`, xlsxSheetXml(s)]));
+  return zipStore(files.map(([name,xml])=>({name, data:enc.encode(xml)})));
+}
+/* Datei speichern: am Handy/Tablet über das Teilen-Menü (Speichern in Dateien/Drive, Mail, Excel-App …),
+   sonst als Download. Test-Haken window.__saveFileHook(data, name, mime). */
+function saveBlobFile(data, name, mime, title){
+  if(window.__saveFileHook){ try{ window.__saveFileHook(data, name, mime); }catch(e){} return Promise.resolve("hook"); }
+  try{
+    const handy = (window.matchMedia && matchMedia("(pointer:coarse)").matches) || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
+    if(handy && navigator.share && navigator.canShare && typeof File==="function"){
+      const file=new File([data], name, {type:mime});
+      if(navigator.canShare({files:[file]}))
+        return navigator.share({files:[file], title:title||name}).then(()=>"share", e=>{ if(e&&e.name==="AbortError") return "abort"; downloadText(data, name, mime); return "download"; });
+    }
+  }catch(e){}
+  downloadText(data, name, mime);
+  return Promise.resolve("download");
+}
+
 /* ---------- Info-Modal: Quellen-Deeplinks (offline) + optional Wikipedia (JSONP) ----------
    Deep-Links öffnen nur einen neuen Tab (laden nichts in die Seite) → offline-rein.
    Die Online-Anreicherung ist OPT-IN (Knopf) und nutzt JSONP (dynamisch erzeugtes
