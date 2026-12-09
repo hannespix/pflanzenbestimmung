@@ -894,7 +894,7 @@ async function main() {
       gewaehr: /keine Gewähr/.test(t) && /Haftung/.test(t), amtlich: /offiziellen Prüfungslisten/.test(t),
       quelle: /unverändert/.test(t) && /amtlichen Prüfungsliste/.test(t),
       lueckenDok: /Chimonanthus/.test(t) && /Philadelphus coronarius/.test(t) && /Wuchsform/.test(t) &&
-        /Fünf Eingriffe/.test(t) && /Rechtschreibfehler/.test(t) && /Antirrhinum/.test(t),
+        /Sechs Eingriffe/.test(t) && /Rechtschreibfehler/.test(t) && /Antirrhinum/.test(t) && /falsche Pflanzenfamilien/.test(t) && /Fagaceae/.test(t),
       anfz: /Anführungszeichen um/.test(t),
       mehr: !!(n && n.querySelector('a[href="rechtliches.html#datenquellen"]')), t };
   });
@@ -980,6 +980,28 @@ async function main() {
     return { fehler, umzug };
   });
   assert(tippfehler.fehler.length === 0, "Rechtschreibfehler müssen berichtigt sein: " + JSON.stringify(tippfehler.fehler));
+
+  // Falsche Pflanzenfamilien (Fund beim Abgleich der Listen untereinander, berichtigt über die
+  // FAMILIES-Tabelle in tools/fix_source_gaps.py): nur die Familie ändert sich, die Zeile bleibt.
+  const familien = await page.evaluate(() => {
+    const F = [
+      ["baumschule_gaertner", "Quercus", "robur", "Fagaceae", "Fabaceae", "Stiel-Eiche"],
+      ["friedhofsgaertnerei_fachwerker", "Mitchella", "repens", "Rubiaceae", "Ericacea", "Rebhuhnbeere"],
+      ["friedhofsgaertnerei_gaertner", "Cetraria", "islandica Bot.: Schlauchpilz (Ascomycota)", "Parmeliaceae", "Cladoniaceae", "Isländisches Moos, Islandmoos (ACHTUNG das ist ein Pilz)"],
+    ];
+    const fehler = [];
+    F.forEach(([pid, g, a, richtig, falsch, de]) => {
+      const hit = (SEEDS[pid] || []).filter((r) => r[0] === g && r[1] === a);
+      if (hit.length !== 1) fehler.push(pid + ": " + g + " " + a + " " + hit.length + "×");
+      else if (hit[0][2] !== richtig || hit[0][3] !== de) fehler.push(pid + ": " + g + " " + a + " → " + hit[0][2] + " · " + hit[0][3]);
+    });
+    // In keiner Liste steht eine Eiche mehr unter den Schmetterlingsblütlern
+    const eichen = Object.values(SEEDS).flat().filter((r) => r[0] === "Quercus" && !/^Fagaceae/.test(r[2])).length;
+    const ericacea = Object.values(SEEDS).flat().filter((r) => /^Ericacea$/.test(r[2])).length;
+    return { fehler, eichen, ericacea };
+  });
+  assert(familien.fehler.length === 0 && familien.eichen === 0 && familien.ericacea === 0,
+    "Falsche Pflanzenfamilien müssen berichtigt sein (Quercus robur, Mitchella repens, Cetraria islandica): " + JSON.stringify(familien));
   assert(tippfehler.umzug.neuBox === 3 && tippfehler.umzug.altWeg && tippfehler.umzug.gespeichert,
     "Der Lernstand einer berichtigten Art muss unter den neuen Schlüssel umziehen: " + JSON.stringify(tippfehler.umzug));
 

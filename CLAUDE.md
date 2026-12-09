@@ -3310,6 +3310,32 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       notfalls darunter um. `tests/smoke.mjs` 9b2 misst bei 1600 und 1000 px: Feld ≥ 96 px, Wert nicht
       abgeschnitten, Knopf im Feldbereich und ohne Überlappung.
 
+- [x] **Drei falsche Pflanzenfamilien berichtigt (sechster offengelegter Eingriff)** (Auftrag nach dem
+      Abgleich aller 14 Listen untereinander und aller 991 Artnamen mit der offenen Namensdatenbank GBIF für
+      die Vorstellung bei den zuständigen Stellen: »bitte die gefundenen Fehler in der Liste korrigieren«).
+      *Quercus robur* stand in der Baumschul-Gärtner-Liste unter **Fabaceae** (vier andere Listen: Fagaceae),
+      *Mitchella repens* in der Friedhof-Fachwerker-Liste unter **»Ericacea«** (Gärtner-Liste derselben
+      Fachrichtung: Rubiaceae; die Scheinbeere *Gaultheria procumbens* steht dort eigens), die Flechte
+      *Cetraria islandica* (Friedhof-Gärtner) unter **Cladoniaceae** statt Parmeliaceae. Umsetzung wie bei
+      den Rechtschreibfehlern: neue Tabelle `FAMILIES` in `tools/fix_source_gaps.py` (alle vier Textfelder
+      der Zeile müssen passen, nur die Familie ändert sich; wird wie `TYPOS` in `REPLACEMENTS` eingehängt),
+      Seeds-Neubau = genau diese drei Felder, zweiter Lauf »Offen: 0«. Der Kartenschlüssel
+      (Gattung|Art|dt. Name) bleibt gleich – kein Lernstand-Umzug nötig. `tools/fehlermeldung.py` führt die
+      drei als »Falsche Familie« (Meldung jetzt **17 Berichtigungen in 7 Listen**) und nennt neu als
+      Anmerkungen ohne Berichtigung: *Pinus mugo* doppelt in der Baumschul-Gärtner-Liste (zweite Zeile
+      vermutlich die Zwerg-Kiefer, nicht eindeutig), *Cichorium intybus* var. *foliosum* dreimal im
+      Gemüsebau (Radicchio/Chicorée/Zuckerhut), Hinweise im Namensfeld bei *Cetraria* und *Sphagnum*, und
+      dass 40 Arten je nach Liste unter verschiedenen Familien stehen (ältere neben neuerer Systematik –
+      bewusst **nicht** vereinheitlicht, das ist Sache der zuständigen Stellen). Offenlegung »Sechs
+      Eingriffe« in `.learnnote`, Prüfwerkzeug-Hilfe »Datenherkunft«, `recht.html#datenquellen` (eigener
+      Listenpunkt; die Zahl der in der Anzeige berichtigten Familien-Tippfehler sinkt auf 16) und
+      Technik-Doku. Tests: `tests/learn.mjs` (drei Zeilen je genau einmal mit richtiger Familie und
+      unverändertem deutschem Namen, keine Eiche mehr außerhalb der Fagaceae, kein »Ericacea« mehr;
+      Hinweistext »Sechs Eingriffe«/»falsche Pflanzenfamilien«), `tests/smoke.mjs` (Hilfe).
+      **Bekannte Lücke, nicht Teil dieser Änderung:** Der Konverter übernimmt die Spalten »Botanischer
+      Name ALT«/»weiterer Botanischer Name« der Fachwerker-Listen (34 Einträge) und die Beispiel-Sorten
+      der Stauden-Gärtner-Liste (40 Einträge) bisher nicht.
+
 ## Offene Aufgaben (TODO)
 
 - [ ] Fehlende oder fehlerhafte Einzelangaben aus den Quelllisten prüfen/berichtigen.
@@ -3317,7 +3343,8 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       Familien-Lücke zu *Chimonanthus praecox*; dazu kam der aus einer Rückmeldung bekannte
       Übertragungsfehler »Salvia abrotanoides · Bauernjasmin« (berichtigt, siehe Erledigt), und der
       Bildcheck förderte zwölf Rechtschreibfehler in botanischen Namen zutage (berichtigt über
-      `TYPOS`). **Die Meldung an die zuständige Stelle liegt versandfertig in
+      `TYPOS`). Der Abgleich der Listen untereinander ergab drei falsche Familien (berichtigt über
+      `FAMILIES`). **Die Meldung an die zuständige Stelle liegt versandfertig in
       `docs/quelllisten-fehlermeldung.md`** (erzeugt von `tools/fehlermeldung.py` aus den Tabellen
       samt Begründungen; der Versand selbst ist Sache des Betreibers).
       Künftige Lücken über die `CORRECTIONS`-Tabelle, nachweislich falsche Felder über die

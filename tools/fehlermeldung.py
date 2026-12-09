@@ -14,7 +14,7 @@ Tabellen passt (eine neue Berichtigung ohne aktualisierte Meldung lässt den Bui
 """
 import pathlib, sys, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from fix_source_gaps import CORRECTIONS, REPLACEMENTS, TYPOS, GATTUNG, ART, FAMILIE, DTNAME  # noqa: E402
+from fix_source_gaps import CORRECTIONS, REPLACEMENTS, TYPOS, FAMILIES, GATTUNG, ART, FAMILIE, DTNAME  # noqa: E402
 
 ROOT = pathlib.Path(__file__).parent.parent
 OUT = ROOT / "docs" / "quelllisten-fehlermeldung.md"
@@ -48,9 +48,11 @@ def sammeln():
                                              f"{FELD[idx]} ergänzt: **{val}** (Feld war leer)",
                                              begr[0] if begr else ""))
     typos = typo_set()
+    familien = {(pid, wrong) for pid, items in FAMILIES.items() for wrong, *_ in items}
     for pid, repl in REPLACEMENTS.items():
         for wrong, new, *begr in repl:
-            art = "Schreibweise" if (pid, wrong) in typos else "Übertragungsfehler"
+            art = ("Schreibweise" if (pid, wrong) in typos else
+                   "Falsche Familie" if (pid, wrong) in familien else "Übertragungsfehler")
             was = f"*{wrong[GATTUNG]} {wrong[ART]}* · {wrong[DTNAME]}"
             fixes = " · ".join(f"{FELD[i]}: {wrong[i]} → **{v}**" for i, v in new.items())
             rows.setdefault(pid, []).append((art, was, fixes, begr[0] if begr else ""))
@@ -70,7 +72,7 @@ def bericht():
              "Gärtner/in und Fachwerker/in, alle sieben Fachrichtungen). Beim Abgleich aller "
              "2 114 Einträge und bei der automatischen Bildsuche sind die unten aufgeführten "
              f"**{n} Einzelangaben** aufgefallen, die in den Excel-Listen fehlen oder offensichtlich "
-             "falsch geschrieben bzw. übertragen sind. Das Werkzeug zeigt in diesen Fällen die berichtigte "
+             "falsch geschrieben, übertragen oder einer falschen Familie zugeordnet sind. Das Werkzeug zeigt in diesen Fällen die berichtigte "
              "Angabe und legt jede Berichtigung offen (pflanze-bw.de/rechtliches.html, Abschnitt "
              "»Datenquellen & Inhalte«).\n")
     o.append("Ich bitte darum, die Angaben zu prüfen und bei der nächsten Ausgabe der Listen zu berichtigen. "
@@ -89,6 +91,19 @@ def bericht():
     o.append("- **Baumschule · Gärtner/in:** *Prunus cerasifera* ist als »Blutpflaume, Gewöhnliche Kirschpflaume« "
              "aufgeführt. »Blutpflaume« bezeichnet die rotlaubige Sorte 'Nigra', die Art selbst ist die "
              "Kirschpflaume – eine Ungenauigkeit, kein eindeutiger Fehler; im Werkzeug unverändert.")
+    o.append("- **Baumschule · Gärtner/in:** *Pinus mugo* steht zweimal in der Liste (Nr. 158 und 159), mit "
+             "verschiedenen deutschen Namen. Die zweite Zeile nennt als Synonym »Pinus mugo subsp. pumilio« – "
+             "vermutlich ist dort die Zwerg-Kiefer gemeint. Nicht eindeutig, deshalb im Werkzeug unverändert.")
+    o.append("- **Gemüsebau · Gärtner/in:** *Cichorium intybus* var. *foliosum* steht dreimal in der Liste "
+             "(Radicchio, Chicorée, Zuckerhut). Am botanischen Namen sind die drei nicht zu unterscheiden; "
+             "kein Fehler, aber in der Prüfung nur über den deutschen Namen zu trennen.")
+    o.append("- **Friedhofsgärtnerei · Gärtner/in:** Bei *Cetraria islandica* stehen Hinweise im Namensfeld "
+             "(»Bot.: Schlauchpilz (Ascomycota)«, »ACHTUNG das ist ein Pilz«); ebenso bei *Sphagnum* "
+             "(»z.B: fallax ca. 35 Arten …«). Im Werkzeug unverändert.")
+    o.append("- In 40 Fällen führen die Listen dieselbe Art unter verschiedenen Familien, meist weil ältere und "
+             "neuere Systematik nebeneinanderstehen (z. B. *Tilia*: Tiliaceae / Malvaceae, *Sambucus*: "
+             "Caprifoliaceae / Adoxaceae / Viburnaceae). Das ist kein Fehler einer einzelnen Liste; eine "
+             "gemeinsame Festlegung wäre hilfreich.")
     o.append("- Leere Art-Felder bei Sammeleinträgen (*Fuchsia-Hybriden*, *Rosa-Hybriden*, *Freesia-Hybriden*, "
              "*Hippeastrum-Hybriden*) sind kein Fehler: Es gibt dort kein Art-Epitheton.")
     o.append("- Der Platzhalter **'Sorte'** (z. B. *Salvia nemorosa 'Sorte'*) wird als »Art in irgendeiner "
