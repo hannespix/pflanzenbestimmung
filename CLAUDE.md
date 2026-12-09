@@ -3336,6 +3336,31 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       Name ALT«/»weiterer Botanischer Name« der Fachwerker-Listen (34 Einträge) und die Beispiel-Sorten
       der Stauden-Gärtner-Liste (40 Einträge) bisher nicht.
 
+- [x] **Alten Entwurf #111 (Bildsuche, Garten-Dill) eingearbeitet** (Auftrag: »es liegen noch alte offene
+      Merges vor – alle Änderungen ins aktuelle Tool übernehmen«). Der Entwurf vom August war ein zweiter
+      Lösungsweg für den Buchdeckel beim Garten-Dill; den Kern (PDF/DjVu/»(IA …)« raus) brachte damals schon
+      der zusammengeführte Fix. **Drei Teile fehlten noch** und sind jetzt in `learn.js`:
+      (1) `usablePhoto` verwirft auch **TIFF** (Archiv-Scans: Tafeln, Belege, Buchseiten).
+      (2) `photoSteps` nutzt für den Wikipedia-Weg die **Artikeltitel-Varianten des deutschen Namens**
+      (`deArticleTitles(card).slice(0,3)`: »Garten-Dill« → auch »Gartendill«; »Kohl- / Steck-Rübe« →
+      »Steck-Rübe«, »Steckrübe«, »Kohlrübe« – vorher wurde dort das halbe Wort »Kohl-« gesucht); die
+      Phrasensuche auf Commons nimmt den ersten vollständigen Namen. Die Sammelkarten behalten ihren Weg.
+      (3) **Volltext-Treffer zählen nur mit der Pflanze im Dateinamen** (`needName` in `pickCommons`,
+      `fileNamesCard()`: Gattung bzw. deutscher Name über `commonsScore ≥ 1`, Sorten-/Varietätsname oder
+      ein Synonym der Liste wie »Mahonia aquifolium 01.jpg«). Suchen ohne `incategory:` treffen auch
+      Datei-Beschreibungen; ein namenloses Foto ist dort Beifang. Kategorie-Treffer dürfen namenlos
+      bleiben, Sammelkarten haben ihre eigene Regel (`genusNamed`, Rückfall-Listen), und **Zeichnungen
+      bleiben Notnagel** (die Tafel der Erstbeschreibung heißt oft nach dem Buch – Perovskia-Fall).
+      Statt den ganzen Bild-Cache zu verwerfen: `NAME_V` – ein gemerkter Commons-Treffer, dessen Datei
+      die Pflanze nicht nennt, wird **einmal** neu gesucht (Marke `nv`), alles andere bleibt.
+      Geprüft: Bildcheck-Logikprobe über alle 2114 Arten (jede Art bekommt ihr Bild) und echte Suche an
+      26 Problemfällen (Dill, Osmanthus, Lonicera nitida, Perovskia, Syringa × chinensis, Mahonie,
+      Steckrübe, Weigela: 25 Fotos; ohne Bild bleibt wie bisher *Scaevola saligna*).
+      `tests/learn.mjs` (Block `alt111`): TIFF, Suchwege für Dill und Steckrübe, Volltext namenlos →
+      nichts, gemischt → nur die benannte Datei, Kategorie namenlos erlaubt, Synonym/Sorte als Nennung,
+      namenlose Tafel bleibt Notnagel, Cache-Auffrischung genau einmal; die Löwenzahn-Suchwege tragen
+      jetzt die Titel-Varianten.
+
 ## Offene Aufgaben (TODO)
 
 - [ ] Fehlende oder fehlerhafte Einzelangaben aus den Quelllisten prüfen/berichtigen.
