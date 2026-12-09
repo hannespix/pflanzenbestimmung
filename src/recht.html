@@ -255,7 +255,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
       bewertet und im Lern-Tool getrennt abgefragt werden kann. In seiner <b>Anzeige</b> schreibt
       das Lern-Tool außerdem Abkürzungen deutscher Namen aus (»Gew. Trompetenbaum« → »Gewöhnlicher
       Trompetenbaum«, 30 Einträge), berichtigt offensichtliche Tippfehler in Familiennamen
-      (»Malvacea« → »Malvaceae«, 17 Einträge; darunter die veraltete Schreibung »Caesalpinaceae«
+      (»Malvacea« → »Malvaceae«, 16 Einträge; darunter die veraltete Schreibung »Caesalpinaceae«
       bei <i>Gleditsia triacanthos</i>, die unter dem heute gültigen Namen Fabaceae erscheint) und
       ergänzt den deutschen Familiennamen aus den Familien-Steckbriefen (siehe unten), wo die Liste
       nur den lateinischen führt, und zeigt den Platzhalter »'Sorte'« der GaLaBau-Listen
@@ -267,7 +267,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
       Quellcode (<code>tools/xlsx_to_seed.mjs</code>). Ein automatischer Test erzeugt die Daten
       bei jeder Änderung neu aus den Original-Dateien und prüft, dass sie <b>Zeichen für Zeichen</b>
       mit dem übereinstimmen, was hier ausgeliefert wird.</p>
-    <p><b>Fünf Eingriffe sind offengelegt</b> und als nachvollziehbare Skripte hinterlegt, nicht
+    <p><b>Sechs Eingriffe sind offengelegt</b> und als nachvollziehbare Skripte hinterlegt, nicht
       von Hand im Datenbestand:</p>
     <ul>
       <li>Bei <i>Chimonanthus praecox</i> (Garten- und Landschaftsbau, Gärtner/in) ist die
@@ -295,6 +295,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
         'Fortunei Aurea' (Gärtner/in). Gemüsebau: »Amaranthus retoflexus« → <i>Amaranthus
         retroflexus</i>. Zierpflanzenbau: »Petunie x atkinsiana« → <i>Petunia</i> × <i>atkinsiana</i>
         (»Petunie« ist der deutsche Name). Familie, deutsche Namen und alle übrigen Angaben bleiben
+        erhalten (<code>tools/fix_source_gaps.py</code>); das gilt in beiden Werkzeugen, auch auf
+        Prüfungsbogen und Musterlösung.</li>
+      <li>Drei <b>falsche Pflanzenfamilien</b> sind berichtigt – Fälle, in denen die Art botanisch
+        nicht zur genannten Familie gehört (kein Unterschied zwischen älterer und neuerer Systematik):
+        <i>Quercus robur</i> stand in der Baumschul-Liste für Gärtner/innen unter Fabaceae
+        (Schmetterlingsblütler) und steht jetzt unter <i>Fagaceae</i> (Buchengewächse), wie in vier
+        anderen Listen; <i>Mitchella repens</i> stand in der Friedhofsgärtnerei-Liste für
+        Fachwerker/innen unter »Ericacea« und steht jetzt unter <i>Rubiaceae</i>, wie in der
+        Gärtner-Liste derselben Fachrichtung; die Flechte <i>Cetraria islandica</i>
+        (Friedhofsgärtnerei, Gärtner/in) stand unter Cladoniaceae und steht jetzt unter
+        <i>Parmeliaceae</i>. Botanischer Name, deutsche Namen und alle übrigen Angaben bleiben
         erhalten (<code>tools/fix_source_gaps.py</code>); das gilt in beiden Werkzeugen, auch auf
         Prüfungsbogen und Musterlösung.</li>
       <li>Zehn der 14 Quelllisten enthalten keine Kategorie. Für diese ist die <b>Wuchsform</b>

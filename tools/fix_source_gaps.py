@@ -131,7 +131,32 @@ TYPOS = {
          "»Petunie« ist der deutsche Name; die Gattung heißt Petunia (so in drei anderen Listen)."),
     ],
 }
-for _pid, _items in TYPOS.items():                # dieselbe Mechanik wie REPLACEMENTS
+
+# Falsche Pflanzenfamilie (Fund beim Abgleich aller Listen untereinander und mit der offenen
+# Namensdatenbank GBIF): Die Art steht in der Liste unter einer Familie, zu der sie botanisch
+# nicht gehört – kein Unterschied zwischen älterer und neuerer Systematik (davon gibt es viele,
+# die bleiben unverändert), sondern ein Irrtum. Botanischer Name, deutsche Namen, Nummer, ZP und
+# Synonyme bleiben unverändert.
+FAMILIES = {
+    "baumschule_gaertner": [
+        (("Quercus", "robur", "Fabaceae", "Stiel-Eiche"),
+         {FAMILIE: "Fagaceae"},
+         "Eichen gehören zu den Buchengewächsen (Fagaceae); so steht die Stiel-Eiche in vier anderen Listen. Fabaceae sind die Schmetterlingsblütler – die beiden Familiennamen unterscheiden sich nur in einem Buchstaben."),
+    ],
+    "friedhofsgaertnerei_fachwerker": [
+        (("Mitchella", "repens", "Ericacea", "Rebhuhnbeere"),
+         {FAMILIE: "Rubiaceae"},
+         "Mitchella repens gehört zu den Rötegewächsen (Rubiaceae); so führt sie die Gärtner-Liste derselben Fachrichtung. Zu den Heidekrautgewächsen gehört die Scheinbeere Gaultheria procumbens, die in der Liste eigens steht. »Ericacea« ist außerdem falsch geschrieben."),
+    ],
+    "friedhofsgaertnerei_gaertner": [
+        (("Cetraria", "islandica Bot.: Schlauchpilz (Ascomycota)", "Cladoniaceae",
+          "Isländisches Moos, Islandmoos (ACHTUNG das ist ein Pilz)"),
+         {FAMILIE: "Parmeliaceae"},
+         "Die Flechte Cetraria islandica gehört zur Familie Parmeliaceae. Cladoniaceae ist die Familie der Rentier- und Becherflechten (Cladonia)."),
+    ],
+}
+
+for _pid, _items in list(TYPOS.items()) + list(FAMILIES.items()):   # dieselbe Mechanik wie REPLACEMENTS
     REPLACEMENTS.setdefault(_pid, []).extend(_items)
 
 
@@ -202,7 +227,8 @@ def apply_replacements(check=False):
                         r[KATEGORIE] = categorize(r[GATTUNG], r[ART], r[FAMILIE]) or ""
                 touched += 1
                 tag = "[--check] " if check else ""
-                print(f"{tag}{pid}: {was} -> {fixed[GATTUNG]} {fixed[ART]} ({r[DTNAME]})")
+                fam = f" · Familie {wrong[FAMILIE]} -> {fixed[FAMILIE]}" if fixed[FAMILIE] != wrong[FAMILIE] else ""
+                print(f"{tag}{pid}: {was} -> {fixed[GATTUNG]} {fixed[ART]}{fam} ({r[DTNAME]})")
         if touched and not check:
             _save(path, rows)
         changed += touched

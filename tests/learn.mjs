@@ -795,9 +795,9 @@ async function main() {
   });
   assert(sektion.epi === "" && sektion.such === "Taraxacum" && sektion.taxon === "Taraxacum sect. Ruderalia" && sektion.typo === "Taraxacum sect. Ruderalia",
     "»sect.« ist ein Rang-Kürzel, kein Epitheton: Suchname = Gattung (Deep-Links), Taxon = »Taraxacum sect. Ruderalia« (auch beim Quell-Tippfehler »sec.«): " + JSON.stringify(sektion));
-  assert(JSON.stringify(sektion.wege.slice(0, 4)) === JSON.stringify(["wp:Taraxacum sect. Ruderalia", 'cm:incategory:"Taraxacum sect. Ruderalia"', "wp:Wiesen-Löwenzähne", "cm:Taraxacum sect. Ruderalia"]) &&
-    sektion.wege.slice(4).every((w) => /Taraxacum sect\. Taraxacum/.test(w)) && !sektion.wege.some((w) => /^wp:Taraxacum$/.test(w)),
-    "Suchwege der Sektion: Artikel + Commons-Kategorie des Taxons, deutscher Name, Volltext – NICHT die Gattung allein; danach nur Synonym-Wege der Liste: " + JSON.stringify(sektion.wege));
+  assert(JSON.stringify(sektion.wege.slice(0, 6)) === JSON.stringify(["wp:Taraxacum sect. Ruderalia", 'cm:incategory:"Taraxacum sect. Ruderalia"', "wp:Wiesen-Löwenzähne", "wp:Wiesenlöwenzähne", "wp:Gewöhnlicher Löwenzahn", "cm:Taraxacum sect. Ruderalia"]) &&
+    sektion.wege.slice(6).every((w) => /Taraxacum sect\. Taraxacum/.test(w)) && !sektion.wege.some((w) => /^wp:Taraxacum$/.test(w)),
+    "Suchwege der Sektion: Artikel + Commons-Kategorie des Taxons, deutsche Namen als Artikeltitel (auch ohne Bindestrich), Volltext – NICHT die Gattung allein; danach nur Synonym-Wege der Liste: " + JSON.stringify(sektion.wege));
   assert(sektion.file === "Taraxacum sect. Ruderalia 01.JPG" && sektion.src === "cm" && sektion.abrufe.length === 2 && sektion.gal.length >= 4,
     "Löwenzahn bekommt ein Foto aus der Sektions-Kategorie (Köhler-Tafel verworfen, Sektionsname gewinnt das Ranking, Rost-/Missbildungs-Fotos raus): " + JSON.stringify({ file: sektion.file, src: sektion.src, abrufe: sektion.abrufe, gal: sektion.gal.length }));
   assert(!sektion.andere && !sektion.eigene && sektion.koehler && sektion.missbildung && sektion.leyland,
@@ -894,7 +894,7 @@ async function main() {
       gewaehr: /keine Gewähr/.test(t) && /Haftung/.test(t), amtlich: /offiziellen Prüfungslisten/.test(t),
       quelle: /unverändert/.test(t) && /amtlichen Prüfungsliste/.test(t),
       lueckenDok: /Chimonanthus/.test(t) && /Philadelphus coronarius/.test(t) && /Wuchsform/.test(t) &&
-        /Fünf Eingriffe/.test(t) && /Rechtschreibfehler/.test(t) && /Antirrhinum/.test(t),
+        /Sechs Eingriffe/.test(t) && /Rechtschreibfehler/.test(t) && /Antirrhinum/.test(t) && /falsche Pflanzenfamilien/.test(t) && /Fagaceae/.test(t),
       anfz: /Anführungszeichen um/.test(t),
       mehr: !!(n && n.querySelector('a[href="rechtliches.html#datenquellen"]')), t };
   });
@@ -980,6 +980,28 @@ async function main() {
     return { fehler, umzug };
   });
   assert(tippfehler.fehler.length === 0, "Rechtschreibfehler müssen berichtigt sein: " + JSON.stringify(tippfehler.fehler));
+
+  // Falsche Pflanzenfamilien (Fund beim Abgleich der Listen untereinander, berichtigt über die
+  // FAMILIES-Tabelle in tools/fix_source_gaps.py): nur die Familie ändert sich, die Zeile bleibt.
+  const familien = await page.evaluate(() => {
+    const F = [
+      ["baumschule_gaertner", "Quercus", "robur", "Fagaceae", "Fabaceae", "Stiel-Eiche"],
+      ["friedhofsgaertnerei_fachwerker", "Mitchella", "repens", "Rubiaceae", "Ericacea", "Rebhuhnbeere"],
+      ["friedhofsgaertnerei_gaertner", "Cetraria", "islandica Bot.: Schlauchpilz (Ascomycota)", "Parmeliaceae", "Cladoniaceae", "Isländisches Moos, Islandmoos (ACHTUNG das ist ein Pilz)"],
+    ];
+    const fehler = [];
+    F.forEach(([pid, g, a, richtig, falsch, de]) => {
+      const hit = (SEEDS[pid] || []).filter((r) => r[0] === g && r[1] === a);
+      if (hit.length !== 1) fehler.push(pid + ": " + g + " " + a + " " + hit.length + "×");
+      else if (hit[0][2] !== richtig || hit[0][3] !== de) fehler.push(pid + ": " + g + " " + a + " → " + hit[0][2] + " · " + hit[0][3]);
+    });
+    // In keiner Liste steht eine Eiche mehr unter den Schmetterlingsblütlern
+    const eichen = Object.values(SEEDS).flat().filter((r) => r[0] === "Quercus" && !/^Fagaceae/.test(r[2])).length;
+    const ericacea = Object.values(SEEDS).flat().filter((r) => /^Ericacea$/.test(r[2])).length;
+    return { fehler, eichen, ericacea };
+  });
+  assert(familien.fehler.length === 0 && familien.eichen === 0 && familien.ericacea === 0,
+    "Falsche Pflanzenfamilien müssen berichtigt sein (Quercus robur, Mitchella repens, Cetraria islandica): " + JSON.stringify(familien));
   assert(tippfehler.umzug.neuBox === 3 && tippfehler.umzug.altWeg && tippfehler.umzug.gespeichert,
     "Der Lernstand einer berichtigten Art muss unter den neuen Schlüssel umziehen: " + JSON.stringify(tippfehler.umzug));
 
@@ -2163,6 +2185,85 @@ async function main() {
     "pickCommons darf aus einer reinen Buch-Trefferliste nichts wählen (mime application/pdf): " + JSON.stringify(buchscan.pdfDirekt));
   assert(buchscan.file === "Anethum graveolens20090812 475.jpg" && buchscan.src === "cm",
     "Garten-Dill muss über die Ersatzroute beim echten Dill-Foto landen (nicht Buchdeckel/Illustration): " + JSON.stringify(buchscan));
+
+  // Aus dem alten Entwurf #111 (Garten-Dill) übernommen, was der spätere Fix noch nicht hatte:
+  // (1) TIFF = Archiv-Scans raus, (2) deutsche Namen als Artikeltitel-Varianten in den Suchwegen,
+  // (3) VOLLTEXT-Treffer zählen nur, wenn der Dateiname die Pflanze nennt – Kategorie-Treffer bleiben
+  // namenlos erlaubt, Synonym und Sortenname gelten als Nennung, Zeichnungen bleiben Notnagel,
+  // (4) ein gemerkter namenloser Commons-Treffer wird einmal neu gesucht.
+  const alt111 = await page.evaluate(async () => {
+    const wege = (c) => photoSteps(c).map((s) => s.k + ":" + s.q);
+    const cmP = (i, file, meta) => ({ index: i, title: "File:" + file, imageinfo: [{ thumburl: "https://x/" + file, mime: "image/jpeg", descriptionurl: "https://commons/" + file, extmetadata: meta || {} }] });
+    const cmA = (files) => ({ query: { pages: Object.fromEntries(files.map((f, i) => ["p" + i, Array.isArray(f) ? cmP(i + 1, f[0], f[1]) : cmP(i + 1, f)])) } });
+    const dill = { g: "Anethum", a: "graveolens var. hortorum", de: "Garten-Dill" };
+    const rube = { g: "Brassica", a: "napus ssp. rapifera", de: "Kohl- / Steck-Rübe" };
+    const osm = { g: "Osmanthus", a: "x burkwoodii", de: "Frühlings-Duftblüte", key: "osmanthus|x burkwoodii|frühlings-duftblüte" };
+    const mah = { g: "Berberis", a: "aquifolium", de: "Gewöhnliche Mahonie", syn: "Mahonia aquifolium" };
+    const wei = { g: "Weigela", a: "'Bristol Ruby'", de: "Weigelie" };
+    const beifang = ["IMG 4711 Staudenbeet im Mai.jpg", "Schlosspark Rundgang 12.jpg"];
+    const tafel = ["Bulletin de la Société impériale (1841) (20246494408).jpg", { Categories: { value: "Botanical illustrations" } }];
+    const tafelArt = ["Bulletin de la Société impériale (1841) (20228837329).jpg", { Categories: { value: "Osmanthus × burkwoodii|Botanical illustrations" } }];
+    const ley = { g: "×Hesperotropsis", a: "leylandii", de: "Bastardzypresse, Leyland-Zypresse" };
+    const pod = { g: "Podocarpus", a: "alpinus 'BlueGem'", de: "Steineibe" };
+    const art2 = [];
+    const file = (h) => (h ? h.file : null);
+    const art = [];
+    const r = {
+      tif: [usablePhoto("Anethum graveolens herbarium sheet.tif"), usablePhoto("Flora plate 12.TIFF"), usablePhoto("Anethum graveolens 01.jpg")],
+      dill: wege(dill), rube: wege(rube),
+      vollNamenlos: file(pickCommons(cmA(beifang), osm, null, "Osmanthus × burkwoodii")),
+      vollGemischt: pickCommons(cmA(beifang.concat(["Osmanthus burkwoodii 02.jpg"])), osm, null, "Osmanthus × burkwoodii"),
+      katNamenlos: file(pickCommons(cmA(beifang), osm, null, 'incategory:"Osmanthus × burkwoodii"')),
+      synonym: file(pickCommons(cmA(["Mahonia aquifolium 01.jpg"]), mah, null, "Mahonia aquifolium")),
+      sorte: file(pickCommons(cmA(["Bristol Ruby flowers 3.jpg"]), wei, null, "Weigela \"Bristol Ruby\"")),
+      zeichnung: file(pickCommons(cmA([tafel]), osm, art, "Osmanthus × burkwoodii")), notnagel: art.map((a) => a.kind),
+      zeichnungArt: file(pickCommons(cmA([tafelArt]), osm, art2, "Osmanthus × burkwoodii")), notnagelArt: art2.map((a) => a.kind),
+      // Bildcheck-Realfälle: Umkombination derselben Pflanze zählt, eine andere Art mit fremdem Dateinamen nicht
+      leyland: (pickCommons(cmA(["Leyland Cypress NBG.jpg", "Cupressus × leylandii OB Wrocław.jpg", "Cupressocyparis leylandii 4zz.jpg"]), ley, null, "×Hesperotropsis leylandii") || { gal: [] }).gal.length,
+      leylandFile: file(pickCommons(cmA(["Leyland Cypress NBG.jpg", "Cupressus × leylandii OB Wrocław.jpg"]), ley, null, "×Hesperotropsis leylandii")),
+      podocarpus: file(pickCommons(cmA([["沈定一手植罗汉松 02.jpg", { Categories: { value: "Podocarpus macrophyllus in China" } }]]), pod, null, "\"Steineibe\"")),
+      petschau: file(pickCommons(cmA(["Licht-Bilder H. Beaufort´sche Schlossgärten Petschau - Blatt 01-4.jpg"]), { g: "Tsuga", a: "canadensis 'Nana'", de: "Nest-Hemlocktanne" }, null, "Tsuga canadensis Nana")),
+      kurz: fileNamesCard("Syringa alba 3.jpg", { g: "Betula", a: "alba", de: "Birke" }),   // kurzes Allerwelts-Epitheton zählt nicht als Umkombination
+      names: [fileNamesCard("Osmanthus burkwoodii 02.jpg", osm), fileNamesCard("IMG 4711.jpg", osm), fileNamesCard("Mahonia aquifolium 01.jpg", mah),
+        fileNamesCard("Bristol Ruby flowers 3.jpg", wei), fileNamesCard("Frühlings-Duftblüte im Park.jpg", osm)],
+    };
+    r.vollGemischt = r.vollGemischt && { file: r.vollGemischt.file, gal: r.vollGemischt.gal.length };
+    // (4) gemerkte Treffer: namenlos → einmal neu suchen; mit Namen bzw. schon geprüft (nv) → bleibt
+    let suchen = 0;
+    __setPhotoSource(() => { suchen++; return Promise.resolve({ thumb: "https://x/neu.jpg", file: "Osmanthus burkwoodii 02.jpg", src: "cm", title: "T", url: "https://x/y" }); });
+    __clearPhotoCache(); photoTried.clear();
+    __rememberPhoto(osm.key, { thumb: "https://x/alt.jpg", file: "IMG 4711 Staudenbeet im Mai.jpg", src: "cm", title: "T", url: "https://x/y" });
+    const a = await photoFor(osm), nachA = suchen;
+    const b = await photoFor(osm), nachB = suchen;
+    __clearPhotoCache(); photoTried.clear();
+    __rememberPhoto(osm.key, { thumb: "https://x/k.jpg", file: "Hortus Haren 24.jpg", src: "cm", title: "T", url: "https://x/y", nv: 1 });
+    const c = await photoFor(osm), nachC = suchen;
+    __clearPhotoCache(); photoTried.clear();
+    __rememberPhoto(osm.key, { thumb: "https://x/w.jpg", file: "Irgendein Artikelbild.jpg", src: "wp", title: "T", url: "https://x/y" });
+    const d = await photoFor(osm), nachD = suchen;
+    __setPhotoSource(null); __clearPhotoCache(); photoTried.clear();
+    r.cache = { a: a && a.file, nv: a && a.nv, nachA, b: b && b.file, nachB, c: c && c.file, nachC, d: d && d.file, nachD };
+    return r;
+  });
+  assert(alt111.tif[0] === false && alt111.tif[1] === false && alt111.tif[2] === true,
+    "TIFF-Dateien (Archiv-Scans) gelten nicht als Foto, JPEG schon: " + JSON.stringify(alt111.tif));
+  assert(alt111.dill.indexOf("wp:Gartendill") === alt111.dill.indexOf("wp:Garten-Dill") + 1 && alt111.dill.indexOf("wp:Garten-Dill") > 0 &&
+    alt111.rube.includes("wp:Steck-Rübe") && alt111.rube.includes("wp:Steckrübe") && alt111.rube.includes("wp:Kohlrübe") &&
+    !alt111.rube.some((w) => /^wp:Kohl-?$/.test(w)) && alt111.rube.includes('cm:"Steck-Rübe"'),
+    "Suchwege nutzen die Artikeltitel-Varianten des deutschen Namens (»Gartendill«, »Steckrübe«, »Kohlrübe«), nie das halbe Wort »Kohl-«: " + JSON.stringify({ dill: alt111.dill, rube: alt111.rube }));
+  assert(alt111.vollNamenlos === null && alt111.vollGemischt && alt111.vollGemischt.file === "Osmanthus burkwoodii 02.jpg" && alt111.vollGemischt.gal === 1 &&
+    alt111.katNamenlos === "IMG 4711 Staudenbeet im Mai.jpg",
+    "Volltext-Treffer zählen nur mit der Pflanze im Dateinamen (auch nicht als weitere Ansicht); in der Kategorie darf die Datei namenlos sein: " + JSON.stringify(alt111));
+  assert(alt111.synonym === "Mahonia aquifolium 01.jpg" && alt111.sorte === "Bristol Ruby flowers 3.jpg" &&
+    JSON.stringify(alt111.names) === JSON.stringify([true, false, true, true, true]),
+    "Als Nennung gelten Gattung, deutscher Name, Synonym der Liste und der Sortenname: " + JSON.stringify({ synonym: alt111.synonym, sorte: alt111.sorte, names: alt111.names }));
+  assert(alt111.zeichnung === null && alt111.notnagel.length === 0 && alt111.zeichnungArt === null && JSON.stringify(alt111.notnagelArt) === JSON.stringify(["zeichnung"]),
+    "Eine Tafel aus dem Volltext ist nur Notnagel, wenn ihre Commons-Kategorien die Art nennen (sonst Beifang): " + JSON.stringify({ n: alt111.notnagel, na: alt111.notnagelArt }));
+  assert(alt111.leyland === 2 && alt111.leylandFile === "Cupressus × leylandii OB Wrocław.jpg" && alt111.podocarpus === null && alt111.petschau === null && alt111.kurz === false,
+    "Umkombination derselben Pflanze (»Cupressus × leylandii«) zählt als Nennung; fremde Art mit fremdem Dateinamen und Garten-Ansichten nicht: " + JSON.stringify({ l: alt111.leyland, lf: alt111.leylandFile, p: alt111.podocarpus, t: alt111.petschau, k: alt111.kurz }));
+  assert(alt111.cache.a === "Osmanthus burkwoodii 02.jpg" && alt111.cache.nv === 1 && alt111.cache.nachA === 1 && alt111.cache.b === alt111.cache.a && alt111.cache.nachB === 1 &&
+    alt111.cache.c === "Hortus Haren 24.jpg" && alt111.cache.nachC === 1 && alt111.cache.d === "Irgendein Artikelbild.jpg" && alt111.cache.nachD === 1,
+    "Gemerkter namenloser Commons-Treffer: genau einmal neu suchen; schon geprüfte (nv) und Artikelbilder bleiben: " + JSON.stringify(alt111.cache));
 
   // Krankheits-/Schädlingsfotos: Ein Rostpilz-Foto nennt die Wirtspflanze im Dateinamen
   // und würde über commonsScore gewinnen (Realfall Feuerbohne) – looksDamage muss es

@@ -3301,6 +3301,75 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       Gruppe, Botanik kursiv, Info-Blatt, Suchfilter, Prüfungsstoff ohne Familie/Synonyme, leerer
       Filter ohne Datei).
 
+- [x] **Notenrechner: Feld »von Höchstpunktzahl« am großen Bildschirm wieder lesbar** (Rückmeldung mit
+      Screenshot: neben »aus Auswahl: 200 P.« stand nur ein wenige Pixel breites, leer wirkendes Kästchen).
+      Ursache: `.maxrow input{flex:1; min-width:0}` neben einem Knopf mit `white-space:nowrap` – das Feld
+      schrumpfte auf seinen Innenabstand; die Mindestbreite (`#gMax{min-width:82px}`, `.maxrow{flex-wrap}`)
+      stand seit dem Touch-Durchgang nur in der Touch-Media-Query. Jetzt in der Grundregel
+      (`template.html`): `.maxrow{flex-wrap:wrap}`, Feld `flex:1 1 96px; min-width:96px`, der Knopf bricht
+      notfalls darunter um. `tests/smoke.mjs` 9b2 misst bei 1600 und 1000 px: Feld ≥ 96 px, Wert nicht
+      abgeschnitten, Knopf im Feldbereich und ohne Überlappung.
+
+- [x] **Drei falsche Pflanzenfamilien berichtigt (sechster offengelegter Eingriff)** (Auftrag nach dem
+      Abgleich aller 14 Listen untereinander und aller 991 Artnamen mit der offenen Namensdatenbank GBIF für
+      die Vorstellung bei den zuständigen Stellen: »bitte die gefundenen Fehler in der Liste korrigieren«).
+      *Quercus robur* stand in der Baumschul-Gärtner-Liste unter **Fabaceae** (vier andere Listen: Fagaceae),
+      *Mitchella repens* in der Friedhof-Fachwerker-Liste unter **»Ericacea«** (Gärtner-Liste derselben
+      Fachrichtung: Rubiaceae; die Scheinbeere *Gaultheria procumbens* steht dort eigens), die Flechte
+      *Cetraria islandica* (Friedhof-Gärtner) unter **Cladoniaceae** statt Parmeliaceae. Umsetzung wie bei
+      den Rechtschreibfehlern: neue Tabelle `FAMILIES` in `tools/fix_source_gaps.py` (alle vier Textfelder
+      der Zeile müssen passen, nur die Familie ändert sich; wird wie `TYPOS` in `REPLACEMENTS` eingehängt),
+      Seeds-Neubau = genau diese drei Felder, zweiter Lauf »Offen: 0«. Der Kartenschlüssel
+      (Gattung|Art|dt. Name) bleibt gleich – kein Lernstand-Umzug nötig. `tools/fehlermeldung.py` führt die
+      drei als »Falsche Familie« (Meldung jetzt **17 Berichtigungen in 7 Listen**) und nennt neu als
+      Anmerkungen ohne Berichtigung: *Pinus mugo* doppelt in der Baumschul-Gärtner-Liste (zweite Zeile
+      vermutlich die Zwerg-Kiefer, nicht eindeutig), *Cichorium intybus* var. *foliosum* dreimal im
+      Gemüsebau (Radicchio/Chicorée/Zuckerhut), Hinweise im Namensfeld bei *Cetraria* und *Sphagnum*, und
+      dass 40 Arten je nach Liste unter verschiedenen Familien stehen (ältere neben neuerer Systematik –
+      bewusst **nicht** vereinheitlicht, das ist Sache der zuständigen Stellen). Offenlegung »Sechs
+      Eingriffe« in `.learnnote`, Prüfwerkzeug-Hilfe »Datenherkunft«, `recht.html#datenquellen` (eigener
+      Listenpunkt; die Zahl der in der Anzeige berichtigten Familien-Tippfehler sinkt auf 16) und
+      Technik-Doku. Tests: `tests/learn.mjs` (drei Zeilen je genau einmal mit richtiger Familie und
+      unverändertem deutschem Namen, keine Eiche mehr außerhalb der Fagaceae, kein »Ericacea« mehr;
+      Hinweistext »Sechs Eingriffe«/»falsche Pflanzenfamilien«), `tests/smoke.mjs` (Hilfe).
+      **Bekannte Lücke, nicht Teil dieser Änderung:** Der Konverter übernimmt die Spalten »Botanischer
+      Name ALT«/»weiterer Botanischer Name« der Fachwerker-Listen (34 Einträge) und die Beispiel-Sorten
+      der Stauden-Gärtner-Liste (40 Einträge) bisher nicht.
+
+- [x] **Alten Entwurf #111 (Bildsuche, Garten-Dill) eingearbeitet** (Auftrag: »es liegen noch alte offene
+      Merges vor – alle Änderungen ins aktuelle Tool übernehmen«). Der Entwurf vom August war ein zweiter
+      Lösungsweg für den Buchdeckel beim Garten-Dill; den Kern (PDF/DjVu/»(IA …)« raus) brachte damals schon
+      der zusammengeführte Fix. **Drei Teile fehlten noch** und sind jetzt in `learn.js`:
+      (1) `usablePhoto` verwirft auch **TIFF** (Archiv-Scans: Tafeln, Belege, Buchseiten).
+      (2) `photoSteps` nutzt für den Wikipedia-Weg die **Artikeltitel-Varianten des deutschen Namens**
+      (`deArticleTitles(card).slice(0,3)`: »Garten-Dill« → auch »Gartendill«; »Kohl- / Steck-Rübe« →
+      »Steck-Rübe«, »Steckrübe«, »Kohlrübe« – vorher wurde dort das halbe Wort »Kohl-« gesucht); die
+      Phrasensuche auf Commons nimmt den ersten vollständigen Namen. Die Sammelkarten behalten ihren Weg.
+      (3) **Volltext-Treffer zählen nur, wenn die Datei die Pflanze nennt** (`needName` in `pickCommons`,
+      `fileNamesCard(file, card, sc, meta)`): im Dateinamen die Gattung bzw. der deutsche Name
+      (`commonsScore ≥ 1`), der Sorten-/Varietätsname, ein Synonym der Liste (»Mahonia aquifolium 01.jpg«)
+      oder das eigene Art-Epitheton (≥ 6 Zeichen) hinter einer anderen Gattung – die Umkombination
+      derselben Pflanze (»Cupressus × leylandii«, »Cupressocyparis leylandii« für *×Hesperotropsis
+      leylandii*); oder in den **Commons-Kategorien** der Datei (die Tafel der Erstbeschreibung heißt
+      nach dem Buch, ist aber unter der Art einsortiert – Perovskia-Fall). Suchen ohne `incategory:`
+      treffen auch Datei-Beschreibungen; eine Datei, die die Pflanze nirgends nennt, ist dort Beifang –
+      das gilt für Fotos **und** für den Zeichnungs-Notnagel. Kategorie-Treffer dürfen namenlos bleiben,
+      Sammelkarten haben ihre eigene Regel (`genusNamed`, Rückfall-Listen).
+      Statt den ganzen Bild-Cache zu verwerfen: `NAME_V` – ein gemerkter Commons-Treffer, dessen Datei
+      die Pflanze nicht nennt, wird **einmal** neu gesucht (Marke `nv`), alles andere bleibt.
+      **Bildcheck auf dem GitHub-Runner** (2114 Arten): der erste Lauf mit der Regel zeigte drei
+      Statuswechsel gegenüber dem Stand vom Oktober (2105 Fotos · 1 Zeichnung · 8 ohne Bild) – zwei davon
+      waren vorher **falsche Bilder**, die jetzt wegfallen: *Podocarpus alpinus* 'BlueGem' zeigte ein Foto
+      von *P. macrophyllus* (chinesischer Dateiname aus der Phrasensuche »Steineibe«), *Tsuga canadensis*
+      'Nana' eine historische Ansicht der Schlossgärten Petschau; beide Sorten bleiben ohne Bild
+      (beschreibender Sortenname, kein Sortenfoto auf Commons). Der dritte war ein Verlust zu Unrecht:
+      die Leyland-Zypresse, deren Fotos unter den älteren Namen liegen – daher die Umkombinations-Regel.
+      `tests/learn.mjs` (Block `alt111`): TIFF, Suchwege für Dill und Steckrübe, Volltext namenlos →
+      nichts, gemischt → nur die benannte Datei, Kategorie namenlos erlaubt, Synonym/Sorte als Nennung,
+      Tafel nur mit passenden Commons-Kategorien als Notnagel, Leyland-Zypresse über die Umkombination,
+      Podocarpus- und Petschau-Fall verworfen, kurzes Allerwelts-Epitheton zählt nicht,
+      Cache-Auffrischung genau einmal; die Löwenzahn-Suchwege tragen jetzt die Titel-Varianten.
+
 ## Offene Aufgaben (TODO)
 
 - [ ] Fehlende oder fehlerhafte Einzelangaben aus den Quelllisten prüfen/berichtigen.
@@ -3308,7 +3377,8 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       Familien-Lücke zu *Chimonanthus praecox*; dazu kam der aus einer Rückmeldung bekannte
       Übertragungsfehler »Salvia abrotanoides · Bauernjasmin« (berichtigt, siehe Erledigt), und der
       Bildcheck förderte zwölf Rechtschreibfehler in botanischen Namen zutage (berichtigt über
-      `TYPOS`). **Die Meldung an die zuständige Stelle liegt versandfertig in
+      `TYPOS`). Der Abgleich der Listen untereinander ergab drei falsche Familien (berichtigt über
+      `FAMILIES`). **Die Meldung an die zuständige Stelle liegt versandfertig in
       `docs/quelllisten-fehlermeldung.md`** (erzeugt von `tools/fehlermeldung.py` aus den Tabellen
       samt Begründungen; der Versand selbst ist Sache des Betreibers).
       Künftige Lücken über die `CORRECTIONS`-Tabelle, nachweislich falsche Felder über die

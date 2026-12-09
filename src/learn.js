@@ -3194,7 +3194,7 @@ function wikiPage(d){                                  // erste Seite der Antwor
    eindeutige Wörter (einband, buchdeckel, \bbook\b, \bcover\b …). */
 function usablePhoto(file){
   if(!file) return true;
-  if(/\.(svg|pdf|djvu)$/i.test(file)) return false;  // PDF/DjVu = digitalisierte Bücher; ihr Vorschaubild ist der Buchdeckel
+  if(/\.(svg|pdf|djvu|tiff?)$/i.test(file)) return false;  // PDF/DjVu = digitalisierte Bücher (Vorschaubild = Buchdeckel); TIFF = Archiv-Scans (Tafeln, Belege, Buchseiten)
   if(/\(ia\b/i.test(file)) return false;             // »(IA xyz)« = Internet-Archive-Buchscan (»Garten-Dill« traf so ein Werk von 1768)
   const f = String(file).replace(/[_\-.]+/g, " ");   // _-. sind Wortzeichen – erst normalisieren, sonst greift \b nicht (Book_cover)
   // Karten/Diagramme/Wappen – mit WORTGRENZEN: als Teilstring verwarf »range« jede Hydrangea,
@@ -3496,6 +3496,10 @@ function poolHit(list, rf){                              // bester Rückfall-Tre
 function photoSteps(card){                            // Suchwege, vom genauesten zum gröbsten
   card = photoCard(card);
   const binom = searchName(card), de = (card.de||"").split(/[,;/]/)[0].trim();
+  // Deutsche Namen wie in der Info-Karte als Artikeltitel-Varianten (»Garten-Dill« → auch »Gartendill«,
+  // »Kohl- / Steck-Rübe« → »Steckrübe«, »Kohlrübe«): Die Listen-Schreibweise allein trifft den
+  // Wikipedia-Titel oft nicht, und bei geteiltem Grundwort war der erste Teil (»Kohl-«) gar kein Name.
+  const deT = deArticleTitles(card).slice(0, 3), de0 = deT[0] || de;
   const kind = cultivarKind(card.a), inf = infraEpithet(card.a), cv = cultivarName(card.a), steps = [];
   if(kind==="infra" || kind==="cv"){
     // fein: genau dieses Taxon bzw. diese Sorte (Commons-Kategorien heißen »Prunus cerasifera 'Nigra'«)
@@ -3504,7 +3508,8 @@ function photoSteps(card){                            // Suchwege, vom genaueste
     steps.push({k:"cm", q:`incategory:"${full}"`});                       // exakte Taxon-/Sorten-Kategorie
     steps.push({k:"cm", q:`incategory:"${binom}" ${subQ}`});              // Sorte innerhalb der Art-Kategorie
     steps.push({k:"cm", q:`"${full}"`});
-    if(de){ steps.push({k:"wp", q:de}); steps.push({k:"cm", q:`"${de}"`}); }
+    deT.forEach(t=>steps.push({k:"wp", q:t}));
+    if(de0) steps.push({k:"cm", q:`"${de0}"`});
     steps.push({k:"cm", q:`${binom} ${subQ}`});                          // Volltext, alle Wörter müssen vorkommen
     // grob (Artniveau) – nur wenn das für diese Karte zulässig ist (artLevelOk)
     if(artLevelOk(card)){ steps.push({k:"wp", q:binom}); steps.push({k:"cm", q:`incategory:"${binom}"`}); }
@@ -3531,7 +3536,7 @@ function photoSteps(card){                            // Suchwege, vom genaueste
     if(genusLevel(card) && !sectName(card.a||"")) steps.push({k:"cm", q:`incategory:"Quality images of ${taxon}"`});
     const alt = /\(([a-zäöüß-]{3,})\)/.exec(norm(card.a||""));            // »Rubus sect. Rubus (fruticosus)« → Rubus fruticosus
     if(alt) steps.push({k:"wp", q:norm(card.g+" "+alt[1])});
-    if(de) steps.push({k:"wp", q:de});
+    deT.forEach(t=>steps.push({k:"wp", q:t}));
     steps.push({k:"cm", q:taxon});                                        // Volltext, z. B. »Osmanthus burkwoodii« (Kategorie heißt »× burkwoodii«)
   }
   // Synonyme der Liste (Artniveau): Commons/Wikipedia führen die Art oft unter dem ANDEREN Namen
@@ -3578,12 +3583,35 @@ function commonsScore(file, card){
   }
   return s;
 }
+/* Nennt die DATEI die Pflanze? Im Dateinamen: Gattung bzw. deutscher Name (commonsScore ≥ 1), die Sorte
+   bzw. Varietät, ein Synonym der Liste (»Mahonia aquifolium 01.jpg« für Berberis aquifolium) oder das
+   eigene Art-Epitheton hinter einer anderen Gattung – die Umkombination derselben Pflanze (»Cupressus ×
+   leylandii«, »Cupressocyparis leylandii« für ×Hesperotropsis leylandii). Oder in den Commons-KATEGORIEN
+   der Datei (die Tafel der Erstbeschreibung heißt nach dem Buch, ist aber unter der Art einsortiert). */
+function fileNamesCard(file, card, sc, meta){
+  if((sc==null ? commonsScore(file, card) : sc) >= 1) return true;
+  const flat = x => deacc(String(x||"").toLowerCase().replace(/[_\-.]+/g," ").replace(/\s+/g," ").trim());
+  const f = flat(file), has = (w, hay) => { w = flat(w); return w.length>=4 && (hay==null ? f : hay).indexOf(w)>=0; };
+  if(has(cultivarName(card.a||"")) || has(infraEpithet(card.a||""))) return true;
+  const syn = hay => synCards(card).some(x=>has(genusOf(x), hay) && (!binomEpithet(x.a||"") || has(binomEpithet(x.a||""), hay)));
+  if(syn()) return true;
+  const epi = binomEpithet(card.a||"");
+  if(epi.length>=6 && new RegExp("(^|\\s)[A-ZÄÖÜ][a-zäöüß]{3,}\\s+(?:[x×]\\s+)?"+epi.replace(/[^a-z-]/gi,"")+"(\\s|$)").test(String(file||"").replace(/[_.]+/g," "))) return true;
+  const cats = flat(metaValue(meta, "Categories"));
+  if(cats){ const g = genusOf(card); if((has(g, cats) && (!epi || has(epi, cats))) || syn(cats)) return true; }
+  return false;
+}
 function pickCommons(d, card, artOut, q, pools){      // bester Treffer der Commons-Suche; artOut: Sammelliste für Zeichnungen/Belege (Notnagel); q: Suchweg
   const pg = (d && d.query && d.query.pages) || null; if(!pg) return null;
   const sam = !!pools && sammelCard(card), grp = sam ? sammelGroup(card) : [];   // pools: Rückfall-Listen einer Sammelkarte (Wildart, andere Gruppe)
   const G = genusOf(card), bare = !!q && genusLevel(card) && !sectName(card.a||"") &&
     (q===`incategory:"${G}"` || q===G || (sam && q.indexOf(G+" ")===0));   // bloße Gattung bzw. Gattung + Sortenwort/Gruppe: die Datei muss die Gattung nennen
   const volltext = bare && q===G;
+  // VOLLTEXT-Suchen (ohne incategory:) treffen auch Datei-BESCHREIBUNGEN – »Anethum graveolens hortorum«
+  // findet seitenweise Dateien, in deren Text die Wörter nur vorkommen. Solche Treffer zählen nur, wenn
+  // die Datei die Pflanze selbst nennt (fileNamesCard: Name oder Kategorien). Kategorie-Treffer dürfen namenlos bleiben –
+  // dort ist die Kategorie das Signal. Sammelkarten haben ihre eigene Regel (genusNamed, Rückfall-Listen).
+  const needName = !!q && q.indexOf("incategory:")<0 && !sam && !bare;
   const list = Object.keys(pg).map(k=>pg[k]).sort((a,b)=>(a.index||0)-(b.index||0));
   const ok = [];
   list.forEach((p, i)=>{
@@ -3596,6 +3624,10 @@ function pickCommons(d, card, artOut, q, pools){      // bester Treffer der Comm
     const meta = ii.extmetadata || null;
     const cand = { thumb: ii.thumburl || ii.url, file, i, w: ii.width||0, sc: commonsScore(file, card), credit: metaCredit(meta),
               url: ii.descriptionurl || ("https://commons.wikimedia.org/wiki/File:"+encodeURIComponent(file)) };
+    // Volltext-Beifang: Die Datei nennt die Pflanze weder im Namen noch in ihren Kategorien – gilt für Fotos
+    // und für den Notnagel (Bildcheck: »Licht-Bilder … Schlossgärten Petschau« für Tsuga canadensis 'Nana',
+    // ein Foto von Podocarpus macrophyllus mit chinesischem Dateinamen für Podocarpus alpinus)
+    if(needName && !fileNamesCard(file, card, cand.sc, meta)) return;
     if(looksIllustration(file) || looksArtwork(meta)){   // kein Foto (Tafel/Herbarbeleg laut Dateiname, Kategorien oder Urheber)
       const kind = artKind(file, meta);              // → höchstens Notnagel; Karten/Scans/Etiketten gar nicht
       if(kind && artOut) artOut.push(Object.assign(cand, { kind, src:"cm", title: norm(card.g+" "+card.a) }));
@@ -3805,19 +3837,23 @@ let photoSource = wikiPhoto;                           // austauschbar (Tests la
 const photoTried = new Set(), photoTmp = new Map();  // photoTmp: Treffer, bei denen ein feinerer Suchweg nicht durchkam – nur für diese Sitzung
 const ART_TTL = 30*86400e3;                            // gemerkte Zeichnung: nach 30 Tagen erneut nach einem Foto suchen (Commons wächst)
 const GEN_V = 2;   // Gattungsebene neu geprüft: 1 = Sammelschublade, Art derselben Liste; 2 = Gartenform vor Wildart, »Canna« (Insel) raus – ältere Treffer dieser Karten einmal neu suchen
+const NAME_V = 1;  // gemerkter Commons-Treffer, dessen Dateiname die Pflanze nicht nennt: einmal neu suchen (seit NAME_V 1 zählen
+                   // Volltext-Treffer nur noch mit Namen – ein alter namenloser kann Beifang aus einer Beschreibung sein)
 const ART_V = 1;   // gemerkte Zeichnung: 1 = iNaturalist als Ersatzquelle – einmal sofort neu suchen (sonst erst nach ART_TTL), die Zeichnung bleibt Rückfall
 async function photoFor(card){
   const known = photoStoreLoad()[card.key];
   const genAlt = !!(known && genusLevel(card) && (known.gv||0) < GEN_V);       // vielleicht der Radweg aus Rosà – nicht als Rückfall zeigen
   const alt = !!(known && known.art && (Date.now() - (known.t||0) > ART_TTL || (known.av||0) < ART_V));   // Notnagel gealtert oder neue Quelle → neue Suche, die alte bleibt als Rückfall
-  if(known && !alt && !genAlt) return known;           // gemerktes Bild – sofort da
+  const nameAlt = !!(known && known.src==="cm" && !known.art && !genusLevel(card) && (known.nv||0) < NAME_V && !fileNamesCard(known.file, card));   // ohne Metadaten: im Zweifel einmal neu suchen
+  if(known && !alt && !genAlt && !nameAlt) return known;   // gemerktes Bild – sofort da
   if(photoTmp.has(card.key)) return photoTmp.get(card.key);
   if(photoTried.has(card.key)) return known || null;   // in dieser Sitzung schon erfolglos gesucht
   let p;
   try{ p = await photoSource(card); }                  // wirft bei Netzfehler (dann KEIN Merken → später erneut)
-  catch(e){ if(known && !genAlt){ photoTried.add(card.key); return known; } throw e; }   // alte Zeichnung bleibt, solange die neue Suche nicht durchkommt
+  catch(e){ if(known && !genAlt && !nameAlt){ photoTried.add(card.key); return known; } throw e; }   // alte Zeichnung bleibt, solange die neue Suche nicht durchkommt
   if(p && p.art){ p.t = Date.now(); p.av = ART_V; }
   if(p && genusLevel(card)) p.gv = GEN_V;
+  if(p && p.src==="cm") p.nv = NAME_V;
   if(p && p.tmp){ photoTmp.set(card.key, p); return p; }   // nicht dauerhaft merken: beim nächsten Start wird wieder fein gesucht
   photoRemember(card.key, p);
   if(!p) photoTried.add(card.key);
@@ -5147,7 +5183,7 @@ window.photoVariant=photoVariant;
 window.sortenInfoHTML=sortenInfoHTML;
 window.infraEpithet=infraEpithet;
 window.artLevelOk=artLevelOk;
-window.pickCommons=pickCommons;
+window.fileNamesCard=fileNamesCard; window.pickCommons=pickCommons;
 window.fieldOk=fieldOk;
 window.checkDeName=checkDeName;
 window.judgeTyped=judgeTyped;
