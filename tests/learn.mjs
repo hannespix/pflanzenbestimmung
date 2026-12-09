@@ -35,6 +35,29 @@ function findChromium() {
   return null;
 }
 const assert = (c, m) => { if (!c) throw new Error("ASSERT: " + m); };
+// .xlsx aus dem eigenen Schreiber (xlsxWrite, ZIP ohne Kompression) in seine XML-Teile zerlegen und ein
+// Blatt in Zeilen/Zellen lesen (Inline-Strings, Zahlen) – das Lern-Tool hat kein SheetJS zum Zurücklesen
+function zipParts(buf) {
+  const parts = {}, order = []; let p = 0;
+  while (p + 30 <= buf.length && buf.readUInt32LE(p) === 0x04034b50) {
+    const method = buf.readUInt16LE(p + 8), size = buf.readUInt32LE(p + 18), nlen = buf.readUInt16LE(p + 26), xlen = buf.readUInt16LE(p + 28);
+    const name = buf.slice(p + 30, p + 30 + nlen).toString("utf8"), start = p + 30 + nlen + xlen;
+    parts[name] = { method, xml: buf.slice(start, start + size).toString("utf8") }; order.push(name); p = start + size;
+  }
+  return { parts, order };
+}
+function sheetRows(xml) {
+  const un = (t) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const colIdx = (ref) => { let n = 0; for (const ch of ref.replace(/\d+/g, "")) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+  return [...xml.matchAll(/<row r="\d+">([\s\S]*?)<\/row>/g)].map((m) => {
+    const row = [];
+    for (const c of m[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*)>(?:<is><t[^>]*>([\s\S]*?)<\/t><\/is>|<f>[\s\S]*?<\/f><v>([^<]*)<\/v>|<v>([^<]*)<\/v>)<\/c>/g)) {
+      const s = (c[2].match(/ s="(\d+)"/) || [])[1];
+      row[colIdx(c[1])] = { v: c[3] != null ? un(c[3]) : Number(c[4] != null ? c[4] : c[5]), s: s ? +s : 0 };
+    }
+    return row;
+  });
+}
 
 // Neueres Chromium (ab etwa Version 150) meldet unter file:// den Abruf des Web-App-Manifests als
 // CORS-Fehler in der Konsole (Origin »null«) – kein Fehler des Werkzeugs: das Manifest gilt nur online
@@ -4329,6 +4352,69 @@ async function main() {
   assert(plist.chkCol, "Druckliste: »gelernt«-Abhakspalte fehlt oder unvollständig (ein Kästchen je Art)");
   assert(plist.zpDot && plist.botMark, "Druckliste: grüner ZP-Punkt bzw. hervorgehobener botanischer Name (td.bot) fehlt");
   assert(plist.nFiltered > 0 && plist.nFiltered < plist.n, "Druckliste: Suchfilter wirkt nicht (" + plist.nFiltered + ")");
+
+  // Excel-Export der Lernliste (»Excel« neben »Liste drucken«): dieselbe Menge/Reihenfolge/Spaltenwahl wie
+  // die Druckliste als saubere Tabelle – Thema als Spalte in der Themen-Ansicht, Familie + Synonyme dazu,
+  // bei Fachwerkern mit »nur Prüfungsstoff« ohne beide; Suchfilter wirkt; eigener Schreiber ohne Bibliothek.
+  const xls = await page.evaluate(() => {
+    const realHook = window.__saveFileHook, got = [];
+    window.__saveFileHook = (buf, name, mime) => { let s = ""; for (let i = 0; i < buf.length; i++) s += String.fromCharCode(buf[i]); got.push({ name, mime, len: buf.length, b64: btoa(s) }); };
+    const expFirst = () => listGroups(listFiltered().p)[0].cards[0];
+    try {
+      const btn = document.querySelector("#btnXlsxList");
+      const ui = { text: btn.textContent.trim(), outline: btn.classList.contains("outline"), inRow: !!btn.closest("#listSearchRow"), visible: btn.offsetParent !== null && getComputedStyle(btn).display !== "none" };
+      // Ausgangslage unabhängig von früheren Blöcken: Themen-Ansicht, keine Tags, Klappe offen
+      const lc = document.querySelector("#listControls"); lc.dataset.open = "1"; renderListControls();
+      document.querySelector('.sortbtn[data-sort="thema"]').click();
+      const alle = document.querySelector('.cattag[data-cat=""]'); if (alle && !alle.classList.contains("on")) alle.click();
+      const out = {};
+      out.thema = { r: exportLernliste(), first: expFirst(), n: listFiltered().p.length, toast: document.querySelector("#toast").textContent };   // Themen-Ansicht
+      document.querySelector('.sortbtn[data-sort="bot"]').click();
+      out.bot = { r: exportLernliste(), first: expFirst() };
+      document.querySelector('.sortbtn[data-sort="thema"]').click();
+      const s = document.querySelector("#listSearch"); s.value = "Allium"; s.dispatchEvent(new Event("input"));
+      out.such = { r: exportLernliste(), n: listFiltered().p.length };
+      s.value = ""; s.dispatchEvent(new Event("input"));
+      // Fachwerker + »nur Prüfungsstoff«: Bogen-Spalten (Dt. Name, Gattung, Art), ohne Familie/Synonyme
+      document.querySelector("#nivSelect").value = "fachwerker"; document.querySelector("#nivSelect").dispatchEvent(new Event("change"));
+      const ex = document.querySelector("#examOnly"); const exWas = ex.checked; ex.checked = true; ex.dispatchEvent(new Event("change"));
+      document.querySelector('.modes button[data-mode="list"]').click();
+      out.fw = { r: exportLernliste(), profil: profileId };
+      ex.checked = exWas; ex.dispatchEvent(new Event("change"));
+      document.querySelector("#nivSelect").value = "gaertner"; document.querySelector("#nivSelect").dispatchEvent(new Event("change"));
+      document.querySelector('.modes button[data-mode="list"]').click();
+      out.leer = (() => { s.value = "zzzz-nichts"; s.dispatchEvent(new Event("input")); const r = exportLernliste(); const t = document.querySelector("#toast").textContent; s.value = ""; s.dispatchEvent(new Event("input")); return { r, t }; })();
+      return { ui, out, got: got.map(g => ({ name: g.name, mime: g.mime, len: g.len })), b64: got.map(g => g.b64), profileId, back: profileId };
+    } finally { window.__saveFileHook = realHook; }
+  });
+  {
+    const today = new Date(); const iso = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+    const read = (i) => { const { parts, order } = zipParts(Buffer.from(xls.b64[i], "base64")); return { parts, order, rows: sheetRows(parts["xl/worksheets/sheet1.xml"].xml), info: sheetRows(parts["xl/worksheets/sheet2.xml"].xml), wb: parts["xl/workbook.xml"].xml }; };
+    const txt = (row) => row.map(c => c ? c.v : "");
+    assert(xls.ui.text === "Excel" && xls.ui.outline && xls.ui.inRow && xls.ui.visible, "Listenmodus: umrandeter Knopf »Excel« neben »Liste drucken« fehlt: " + JSON.stringify(xls.ui));
+    assert(xls.got.length === 4 && xls.got[0].name === `pflanze-bw-lernliste-gemuesebau_gaertner-${iso}.xlsx` && xls.got.every(g => g.mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && g.len > 3000),
+      "Lernlisten-Export: vier Dateien (Thema, A–Z, Suche, Fachwerker), Name/MIME: " + JSON.stringify(xls.got));
+    assert(xls.out.leer.r === null && /Keine Arten im aktuellen Filter/.test(xls.out.leer.t), "Leerer Filter darf keine Datei erzeugen: " + JSON.stringify(xls.out.leer));
+    const th = read(0);
+    assert(th.order[0] === "[Content_Types].xml" && /<sheet name="Lernliste" sheetId="1"/.test(th.wb) && /<sheet name="Info" sheetId="2"/.test(th.wb) && /_xlnm\.Print_Titles/.test(th.wb), "Lernliste: Blätter »Lernliste« + »Info«, Drucktitel: " + th.wb.slice(0, 300));
+    assert(JSON.stringify(txt(th.rows[0])) === JSON.stringify(["Nr.", "Thema", "Gattung", "Art", "Familie", "Deutscher Name", "ZP", "Synonyme", "gelernt"]) && th.rows[0].every(c => c.s === 1),
+      "Lernliste (Thema): Kopfzeile mit Thema-Spalte, Kopf-Stil: " + JSON.stringify(txt(th.rows[0])));
+    assert(th.rows.length - 1 === xls.out.thema.n && xls.out.thema.n === 148 && th.rows[1][0].v === 1 && th.rows[1][1].v === xls.out.thema.first.thema && th.rows[1][2].v === xls.out.thema.first.g && th.rows[1][2].s === 2 && th.rows[1][3].s === 2,
+      "Lernliste (Thema): 148 Zeilen, erste Zeile = erste Art der ersten Gruppe, Botanik kursiv: " + JSON.stringify([th.rows.length - 1, txt(th.rows[1]), xls.out.thema.first]));
+    assert(/Excel-Liste gespeichert \(148 Arten\)/.test(xls.out.thema.toast), "Toast nach dem Lernlisten-Export: " + xls.out.thema.toast);
+    const infoTh = Object.fromEntries(th.info.map(r => [r[0].v, r[1] ? r[1].v : ""]));
+    assert(infoTh["Lernliste"] === "Gemüsebau · Gärtner/in" && infoTh["Arten"] === 148 && infoTh["Sortiert nach"] === "Thema" && infoTh["Filter"] === "keiner" && /amtlichen Prüfungsliste/.test(infoTh["Quelle"]) && /Thema/.test(infoTh["Hinweis"]) && /Lern-Tool/.test(infoTh["Erzeugt mit"]),
+      "Lernliste: Blatt Info (Profil, Arten, Ansicht, Filter, Quelle, Hinweis): " + JSON.stringify(infoTh));
+    const bo = read(1);
+    assert(JSON.stringify(txt(bo.rows[0])) === JSON.stringify(["Nr.", "Gattung", "Art", "Familie", "Deutscher Name", "ZP", "Synonyme", "gelernt"]) && bo.rows[1][1].v === xls.out.bot.first.g && bo.rows.length - 1 === 148,
+      "Lernliste (A–Z botanisch): keine Thema-Spalte, alphabetisch: " + JSON.stringify([txt(bo.rows[0]), txt(bo.rows[1]), xls.out.bot.first.g]));
+    const su = read(2), infoSu = Object.fromEntries(su.info.map(r => [r[0].v, r[1] ? r[1].v : ""]));
+    assert(su.rows.length - 1 === xls.out.such.n && xls.out.such.n > 0 && xls.out.such.n < 148 && /Suche: »Allium«/.test(infoSu["Filter"]), "Lernliste: Suchfilter wirkt und steht im Info-Blatt: " + JSON.stringify([su.rows.length - 1, xls.out.such.n, infoSu["Filter"]]));
+    const fw = read(3), infoFw = Object.fromEntries(fw.info.map(r => [r[0].v, r[1] ? r[1].v : ""]));
+    assert(xls.out.fw.profil === "gemuesebau_fachwerker" && JSON.stringify(txt(fw.rows[0])) === JSON.stringify(["Nr.", "Thema", "Deutscher Name", "Gattung", "Art", "ZP", "gelernt"]) && /nur Prüfungsstoff/.test(infoFw["Spalten"]),
+      "Lernliste (Fachwerker, nur Prüfungsstoff): Bogen-Reihenfolge, ohne Familie/Synonyme: " + JSON.stringify([xls.out.fw.profil, txt(fw.rows[0]), infoFw["Spalten"]]));
+    assert(xls.back === "gemuesebau_gaertner", "Testzustand: zurück im Gärtner-Profil");
+  }
 
   // Druckliste: opt-in »Namensherkunft« druckt je Pflanze eine Merkzeile (nameEtymology);
   // Standard AUS → unveränderte Ausgabe. Häkchen an → Tabelle .ety + Merkzeilen + Fußnote.

@@ -46,6 +46,16 @@ function findChromium() {
 }
 
 const assert = (cond, msg) => { if (!cond) throw new Error("ASSERT: " + msg); };
+// .xlsx aus dem eigenen Schreiber (xlsxWrite, ZIP ohne Kompression) in seine XML-Teile zerlegen
+function zipParts(buf) {
+  const parts = {}, order = []; let p = 0;
+  while (p + 30 <= buf.length && buf.readUInt32LE(p) === 0x04034b50) {
+    const method = buf.readUInt16LE(p + 8), size = buf.readUInt32LE(p + 18), nlen = buf.readUInt16LE(p + 26), xlen = buf.readUInt16LE(p + 28);
+    const name = buf.slice(p + 30, p + 30 + nlen).toString("utf8"), start = p + 30 + nlen + xlen;
+    parts[name] = { method, xml: buf.slice(start, start + size).toString("utf8") }; order.push(name); p = start + size;
+  }
+  return { parts, order };
+}
 
 // Neueres Chromium (ab etwa Version 150) meldet unter file:// den Abruf des Web-App-Manifests als
 // CORS-Fehler in der Konsole (Origin »null«) – kein Fehler des Werkzeugs: das Manifest gilt nur online
@@ -372,8 +382,9 @@ async function main() {
   //      speichert die Auswahl wie beim Drucken als Prüfung und funktioniert auch für gespeicherte Prüfungen.
   //      Erwartungen werden aus dem Zustand (Profil, Schema, Skala) abgeleitet, nicht aus den App-Helfern.
   const xl = await page.evaluate(() => {
-    const realDl = window.downloadText, got = [];
-    window.downloadText = (buf, name, mime) => { got.push({ name, mime, bytes: buf.byteLength, wb: XLSX.read(buf, { type: "array", cellStyles: true }) }); };   // cellStyles: sonst bleibt !cols beim Lesen leer
+    const realHook = window.__saveFileHook, got = [], libBefore = [];
+    window.__saveFileHook = (buf, name, mime) => { libBefore.push(typeof XLSX); ensureXLSX();   // der Export selbst lädt SheetJS nicht – nur das Zurücklesen hier
+      got.push({ name, mime, bytes: buf.byteLength, wb: XLSX.read(buf, { type: "array", cellStyles: true }) }); };   // cellStyles: sonst bleibt !cols beim Lesen leer
     try {
       const n0 = exams.length, sel = selectedPlants(), def = PROFILE_DEFS[profileId];
       const cols = schema.cols.filter(c => c.pts > 0), per = cols.reduce((a, c) => a + c.pts, 0);
@@ -407,8 +418,8 @@ async function main() {
         bHead: bogen[0], bRows: bogen.slice(1, list.length).every((r, i) => r[0] === i + 1 && r.slice(1).every(c => c === "")), pc, sumRow,
         sumF: f(sumRow), sumV: v(sumRow), maxV: v(sumRow + 1), pctF: f(sumRow + 2), noteF: f(sumRow + 3), noteV: v(sumRow + 3), keyTxt: bogen[sumRow + 3] && bogen[sumRow + 3].slice(-1)[0],
         info: Object.fromEntries(info), r2: { name: r2.name, rowHidden, n2, datum: info2["Prüfungsdatum"], bez: info2["Bezeichnung"] },
-        leer, leerToast, got: got.length };
-    } finally { window.downloadText = realDl; }
+        leer, leerToast, got: got.length, libBefore };
+    } finally { window.__saveFileHook = realHook; }
   });
   {
     const fmt = n => String(Math.round(n * 100) / 100).replace(".", ","), fw = /fachwerker/i.test(xl.niveau);
@@ -423,6 +434,7 @@ async function main() {
     assert(JSON.stringify(xl.cards) === JSON.stringify(["printBlank", "printSolution", "printXlsx"]), "Druck-Dialog braucht drei Karten (Bogen, Musterlösung, Excel): " + JSON.stringify(xl.cards));
     assert(xl.solRed !== xl.xlColor, "Nur die Musterlösung trägt das rote Symbol, die Excel-Karte nicht: " + xl.solRed + " / " + xl.xlColor);
     assert(xl.closed && xl.saved && xl.got === 2, "Excel-Karte muss den Dialog schließen, die Auswahl als Prüfung speichern und genau eine Datei liefern: " + JSON.stringify({ closed: xl.closed, saved: xl.saved, got: xl.got }));
+    assert(xl.libBefore[0] === "undefined", "Der Excel-Export darf SheetJS nicht laden (eigener Schreiber xlsxWrite): " + JSON.stringify(xl.libBefore));
     assert(xl.name === `pruefung_${xl.profileId}_2026-09-02.xlsx` && xl.mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && xl.bytes > 5000,
       "Excel-Datei: Name wie die Prüfungs-JSON, xlsx-MIME, echter Inhalt: " + JSON.stringify([xl.name, xl.mime, xl.bytes]));
     assert(new RegExp(`Excel-Liste gespeichert \\(${xl.n} Pflanzen`).test(xl.toastTxt), "Toast nach dem Export fehlt: " + xl.toastTxt);
@@ -443,6 +455,60 @@ async function main() {
     assert(xl.r2.name === `pruefung_${xl.profileId}_2026-09-02.xlsx` && xl.r2.rowHidden && xl.r2.n2 === xl.n0 + 1 && xl.r2.datum === "02.09.2026" && xl.r2.bez === "Smoke-Excel",
       "Gespeicherte Prüfung → Drucken → Excel: Kontext der Prüfung, Speichern-Zeile verborgen, kein Duplikat: " + JSON.stringify(xl.r2));
     assert(xl.leer === null && /Erst Arten auswählen/.test(xl.leerToast), "Leere Auswahl darf keine Excel-Datei erzeugen: " + JSON.stringify([xl.leer, xl.leerToast]));
+  }
+
+  // 6a4) Gesamt-Export (Verwaltung → Liste → »Excel exportieren«): die ganze Profil-Liste als .xlsx,
+  //      unabhängig von Suche/Filter, in der Reihenfolge der Anzeige (Kategorien wie in der Liste, darin
+  //      Listenreihenfolge). Der eigene Schreiber (xlsxWrite, ohne SheetJS) wird hier bis in die Datei
+  //      geprüft: ZIP-Aufbau, XML-Teile, Stile (Kopfzeile, kursive Botanik), Filter, fixierte Kopfzeile.
+  const ge = await page.evaluate(() => {
+    const realHook = window.__saveFileHook, got = [];
+    window.__saveFileHook = (buf, name, mime) => { let s = ""; for (let i = 0; i < buf.length; i++) s += String.fromCharCode(buf[i]); got.push({ name, mime, len: buf.length, b64: btoa(s) }); };
+    try {
+      const btn = document.querySelector("#btnExport");
+      const q = document.querySelector("#q"); q.value = "Allium"; q.dispatchEvent(new Event("input"));   // Filter darf den Gesamt-Export nicht einschränken
+      const r = exportListXlsx();
+      q.value = ""; q.dispatchEvent(new Event("input"));
+      const toast = document.querySelector("#toast").textContent;
+      ensureXLSX();
+      const bin = atob(got[0].b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const wb = XLSX.read(u8, { type: "array", cellStyles: true });
+      const ws = wb.Sheets["Pflanzenliste"], rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+      const info = Object.fromEntries(XLSX.utils.sheet_to_json(wb.Sheets["Info"], { header: 1, raw: true, defval: "" }));
+      const exp = cache.map((p, i) => [p, i]).sort((a, b) => katRank(a[0].kategorie || "—") - katRank(b[0].kategorie || "—") || (a[0].kategorie || "").localeCompare(b[0].kategorie || "") || a[1] - b[1]).map(x => x[0]);
+      const sameOrder = rows.length - 1 === exp.length && rows.slice(1).every((row, i) => row[0] === i + 1 && row[1] === exp[i].gattung && row[2] === exp[i].art && row[3] === exp[i].familie && row[4] === exp[i].deutscher_name && row[5] === (exp[i].kategorie || "") && row[6] === (exp[i].zp ? "ZP" : ""));
+      return { r, name: got[0].name, mime: got[0].mime, len: got[0].len, b64: got[0].b64, got: got.length, btnText: btn && btn.textContent.trim(),
+        inListe: !!btn && /^Liste/.test(btn.closest(".tgroup").textContent.trim()), sheets: wb.SheetNames, head: rows[0], rows: rows.length - 1, n: cache.length, sameOrder,
+        af: ws["!autofilter"] && ws["!autofilter"].ref, cols: (ws["!cols"] || []).length, info, profileId, fr: PROFILE_DEFS[profileId].fr, niveau: PROFILE_DEFS[profileId].niveau, toast };
+    } finally { window.__saveFileHook = realHook; }
+  });
+  {
+    const today = new Date(); const iso = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+    assert(ge.btnText === "Excel exportieren" && ge.inListe, "Verwaltung → Liste braucht den Knopf »Excel exportieren«: " + JSON.stringify([ge.btnText, ge.inListe]));
+    assert(ge.got === 1 && ge.name === `pflanzenliste_${ge.profileId}_${iso}.xlsx` && ge.mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && ge.len > 10000,
+      "Gesamt-Export: eine Datei, Name wie die JSON-Sicherung, xlsx-MIME: " + JSON.stringify([ge.got, ge.name, ge.mime, ge.len]));
+    assert(JSON.stringify(ge.sheets) === JSON.stringify(["Pflanzenliste", "Info"]) && JSON.stringify(ge.head) === JSON.stringify(["Nr.", "Gattung", "Art", "Familie", "Deutscher Name", "Kategorie", "ZP", "Synonyme", "Bemerkungen"]),
+      "Gesamt-Export: Blätter/Kopfzeile: " + JSON.stringify([ge.sheets, ge.head]));
+    assert(ge.rows === ge.n && ge.n > 100 && ge.sameOrder, "Gesamt-Export muss ALLE Arten in Listenreihenfolge enthalten (trotz Suchfilter): " + JSON.stringify([ge.rows, ge.n, ge.sameOrder]));
+    assert(ge.af === `A1:I${ge.n + 1}` && ge.cols === 9, "Gesamt-Export: Autofilter über die ganze Tabelle, neun Spaltenbreiten: " + JSON.stringify([ge.af, ge.cols]));
+    assert(ge.info["Liste"] === `${ge.fr} · ${ge.niveau}` && ge.info["Arten"] === ge.n && /Standardliste|bearbeitete Liste/.test(ge.info["Stand"]) && /Prüfungswerkzeug/.test(ge.info["Erzeugt mit"]),
+      "Gesamt-Export: Blatt Info (Liste, Arten, Stand, Erzeugt mit): " + JSON.stringify(ge.info));
+    assert(new RegExp(`Excel-Liste gespeichert \\(${ge.n} Arten`).test(ge.toast), "Toast nach dem Gesamt-Export fehlt: " + ge.toast);
+    // Datei-Aufbau des eigenen Schreibers (Excel ist streng: Reihenfolge der Teile und Elemente, Stile, Namen)
+    const { parts, order } = zipParts(Buffer.from(ge.b64, "base64"));
+    const must = ["[Content_Types].xml", "_rels/.rels", "docProps/app.xml", "docProps/core.xml", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"];
+    assert(order[0] === "[Content_Types].xml" && must.every(n => parts[n]) && order.length === must.length && Object.values(parts).every(x => x.method === 0),
+      "xlsx-Aufbau: Content_Types zuerst, genau die neun Teile, ohne Kompression: " + JSON.stringify(order));
+    const ct = parts["[Content_Types].xml"].xml, wbx = parts["xl/workbook.xml"].xml, st = parts["xl/styles.xml"].xml, s1 = parts["xl/worksheets/sheet1.xml"].xml;
+    assert(/worksheets\/sheet1\.xml/.test(ct) && /worksheets\/sheet2\.xml/.test(ct) && /styles\.xml/.test(ct) && /core\.xml/.test(ct) && /app\.xml/.test(ct), "Content_Types müssen alle Teile nennen");
+    assert(/<sheet name="Pflanzenliste" sheetId="1" r:id="rId1"\/>/.test(wbx) && /_xlnm\.Print_Titles/.test(wbx) && /_xlnm\._FilterDatabase/.test(wbx) && /fullCalcOnLoad="1"/.test(wbx), "workbook.xml: Blätter, Drucktitel, Filter-Name, Neuberechnung: " + wbx.slice(0, 400));
+    assert(/<fonts count="5">/.test(st) && /<b\/>/.test(st) && /<i\/>/.test(st) && /FF2F5D3A/.test(st) && /<cellXfs count="8">/.test(st) && /<cellStyle name="Normal" xfId="0" builtinId="0"\/>/.test(st), "styles.xml: Schriften/Füllungen/Zellformate wie vorgesehen");
+    assert(/<sheetPr><pageSetUpPr fitToPage="1"\/><\/sheetPr><dimension ref="A1:I\d+"\/><sheetViews>/.test(s1) && /<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"\/>/.test(s1)
+      && /<\/sheetData><autoFilter ref="A1:I\d+"\/><pageMargins /.test(s1) && /<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"\/><\/worksheet>$/.test(s1.trim()),
+      "sheet1.xml: Element-Reihenfolge (sheetPr, dimension, sheetViews, …, sheetData, autoFilter, pageMargins, pageSetup), fixierte Kopfzeile, A4 quer");
+    assert(/<c r="A1" s="1" t="inlineStr"><is><t>Nr\.<\/t><\/is><\/c>/.test(s1) && /<c r="B2" s="2" t="inlineStr">/.test(s1) && /<c r="A2" s="5"><v>1<\/v><\/c>/.test(s1),
+      "sheet1.xml: Kopfzelle Stil 1 (Kopf), Gattung Stil 2 (kursiv), Nummer als Zahl zentriert");
+    assert(!/[<>"]/.test(s1.replace(/<[^>]+>/g, "")) && !/&(?!(amp|lt|gt|quot|#\d+);)/.test(s1), "sheet1.xml: Sonderzeichen müssen maskiert sein");
   }
 
   // 6b) GaLaBau-Schema-Overrides: Fachwerker Deutscher Name (3) zuerst, Gattung/Art je 0,5
@@ -1330,7 +1396,7 @@ async function main() {
 
   assert(errs.length === 0, "Konsolenfehler im Testverlauf: " + errs.join(" | "));
   await browser.close();
-  console.log("Smoke-Test OK – Boot, Modul-Modals (öffnen/×/Esc, aktive Buttons), Hilfe + Tooltips, Profilwechsel (148/248), Schema-Matrix, Ziehen, Bogen (offizielle Formulare), Druck-Dialog speichert/aktualisiert Prüfung + Excel-Export (Pflanzenliste/Bogen/Info, Formeln, gespeicherte Prüfung), Prüfungen (speichern/laden/kopieren/aktualisieren), Prüfungs-JSON-Import (Gerätewechsel), Sicherung mit Profilwechsel, Einstellungen, Vorschau, Info-Karte (ℹ in Liste + Aktueller Prüfung: Namensherleitung, Deep-Links, opt-in Wikipedia, ×/Esc), Persistenz, Mobile-Kopf, Touch-Ziele (≥44px, Zeile wählt an/ab, #gMax breit genug), Bild-Lightbox (Galerie: Pfeile, Zähler, Wischen), Verwaltung als Popover (Top-Layer, Light-Dismiss).");
+  console.log("Smoke-Test OK – Boot, Modul-Modals (öffnen/×/Esc, aktive Buttons), Hilfe + Tooltips, Profilwechsel (148/248), Schema-Matrix, Ziehen, Bogen (offizielle Formulare), Druck-Dialog speichert/aktualisiert Prüfung + Excel-Export (Pflanzenliste/Bogen/Info, Formeln, gespeicherte Prüfung) + Gesamt-Export der Liste (eigener xlsx-Schreiber: ZIP/XML/Stile geprüft), Prüfungen (speichern/laden/kopieren/aktualisieren), Prüfungs-JSON-Import (Gerätewechsel), Sicherung mit Profilwechsel, Einstellungen, Vorschau, Info-Karte (ℹ in Liste + Aktueller Prüfung: Namensherleitung, Deep-Links, opt-in Wikipedia, ×/Esc), Persistenz, Mobile-Kopf, Touch-Ziele (≥44px, Zeile wählt an/ab, #gMax breit genug), Bild-Lightbox (Galerie: Pfeile, Zähler, Wischen), Verwaltung als Popover (Top-Layer, Light-Dismiss).");
 }
 
 main().catch((e) => { console.error("Smoke-Test FEHLGESCHLAGEN:\n  " + e.message); process.exit(1); });

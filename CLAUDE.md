@@ -43,8 +43,9 @@ Bitte alle Antworten und Commit-/PR-Texte **auf Deutsch**.
   bewusst entfernt (siehe README, Abschnitt „Entstehung"). Daten sind ein reines
   JS-Array, Persistenz läuft über `localStorage`. **sql.js/WASM nicht wieder einführen.**
 - **Einzige Runtime-Bibliothek: SheetJS** (`lib/xlsx.full.min.js`), nur für den
-  Excel-Import und den Excel-Export der Prüfungsliste (Druck-Dialog). Nicht ersetzen,
-  nicht per CDN laden.
+  Excel-Import. Die Excel-**Ausgaben** (Prüfung, Gesamtliste, Lernliste) schreibt der eigene
+  kleine Schreiber `xlsxWrite` in `src/shared.js` (ZIP + XML, ohne Bibliothek – so bleibt das
+  Lern-Tool ohne die 624 KB). Nicht ersetzen, nicht per CDN laden.
 - **Keine Secrets committen.** Keine API-Keys, keine Tokens im Repo.
 - **Lizenz: GPL-3.0-or-later** (`LICENSE`, Copyright Hannes Pix; das Repository ist öffentlich).
   Jede neue Quelldatei bekommt die SPDX-Kopfzeile `GPL-3.0-or-later`; Drittcode nur mit
@@ -107,12 +108,13 @@ keine Noten):
 - Baut nur, wenn **beide** Dateien existieren; nutzt dieselben `SEEDS`.
 
 **Gemeinsam:**
-- **`src/shared.js`** — der in **beiden** Werkzeugen wortgleich gebrauchte Code (80 Deklarationen,
-  ~900 Zeilen): DOM-Helfer (`$`, `el`, `esc`, `norm`), `store` (localStorage-Wrapper), Icon-Set
+- **`src/shared.js`** — der in **beiden** Werkzeugen wortgleich gebrauchte Code (~95 Deklarationen,
+  ~1050 Zeilen): DOM-Helfer (`$`, `el`, `esc`, `norm`), `store` (localStorage-Wrapper), Icon-Set
   (`ICONS`/`ico`), JSONP (`jsonpGet`, `wikiJSONP`), Wikipedia-Kandidaten (`wikiCandidates`,
   `wikiGenusCandidates`, `deArticleTitles`), Namensherleitung (`LAT_*`, `nameEtymology`),
   Sorten-/Taxon-Erkennung (`cultivarName`, `binomEpithet`, `taxonName`, `synCards`), Lightbox
-  (`openLightbox`, `lbBig`, `lbChain`, `lbSwipe` …), `toast`, `vt`, `swUpdate`. `build.py` stellt die
+  (`openLightbox`, `lbBig`, `lbChain`, `lbSwipe` …), `toast`, `vt`, `swUpdate`, der `.xlsx`-Schreiber
+  (`xlsxWrite`, `zipStore`, `saveBlobFile`). `build.py` stellt die
   Datei beiden Skripten voran (`with_shared()` – **ein** `<script>`, **ein** Geltungsbereich) und
   **bricht ab**, wenn ein Name dort *und* in `app.js`/`learn.js` auf oberster Ebene deklariert ist.
   Regeln: nur wortgleicher Code; app-spezifische Namen (`LS_PREFIX`, Profile, `toast`-Ziele …)
@@ -3253,6 +3255,51 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       Konsole (Origin »null«) – `manifestNoise()` in `tests/smoke.mjs`/`tests/learn.mjs` blendet genau
       diese zwei Meldungen aus (das Manifest prüft `tests/pwa.mjs` über HTTP); CI (puppeteer@23 mit
       eigenem Chromium) war nicht betroffen, lokale Läufe mit aktuellem Chromium schon.
+
+- [x] **Excel-Export für die Lernliste und Gesamt-Export der Profil-Liste – mit eigenem
+      `.xlsx`-Schreiber statt SheetJS** (Nutzerwunsch: »Excel-Export auch für die Lernliste im
+      Lern-Tool anbieten und für Prüfer auch einen Gesamt-Export, der die jeweilige Gesamtliste als
+      schöne saubere Excel-Datei anbietet«). **Entscheidung:** Das Lern-Tool bettet SheetJS bewusst
+      nicht ein (624 KB), und die Community-Ausgabe von SheetJS schreibt ohnehin **keine Zellstile**
+      (kein fetter Kopf, keine Füllung, kein Kursiv). Deshalb schreibt jetzt ein **eigener kleiner
+      Schreiber in `src/shared.js`** (`xlsxWrite(sheets, meta)` → `Uint8Array`, gut 100 Zeilen) alle
+      Excel-Ausgaben beider Werkzeuge: ZIP ohne Kompression (`zipStore`, CRC-32), die ECMA-376-Teile
+      (`[Content_Types].xml`, `_rels`, `docProps`, `workbook.xml` mit Drucktiteln und
+      `_FilterDatabase`, `styles.xml`, je Blatt `sheetN.xml`), Zellen als Inline-Strings, Zahlen und
+      Formeln (`{v,f,s}`), acht Zellformate (`XLSX_STYLE`: Kopf grün/weiß/fett, kursiv, Band, fett,
+      zentriert, Umbruch), Spaltenbreiten, **fixierte Kopfzeile**, **Autofilter**, A4-Druckeinrichtung
+      (eine Seite breit, Kopfzeile wiederholt sich). **Element-Reihenfolgen nach Schema** (Excel ist
+      streng: sheetPr · dimension · sheetViews · sheetFormatPr · cols · sheetData · autoFilter ·
+      pageMargins · pageSetup; fills 0/1 = none/gray125; `cellStyles` Normal). Geprüft gegen
+      LibreOffice (Import aller Blätter, Formeln rechnen) und die SheetJS-Leseseite; Excel selbst
+      stand nicht zur Verfügung. `saveBlobFile(data,name,mime,title)` speichert am Handy/Tablet über
+      das Teilen-Menü (Web Share mit Datei), sonst als Download; Test-Haken `window.__saveFileHook`.
+      **Prüfungswerkzeug:** `exportXlsx` (Prüfung aus #175) läuft jetzt über `xlsxWrite` (gleiche
+      Blätter, Formeln und Startwerte, dazu Gestaltung); neu **`exportListXlsx`** (Verwaltung → Liste →
+      »Excel exportieren«, `#btnExport`): die **ganze Liste des Profils** (unabhängig von Suche/Filter)
+      in Anzeige-Reihenfolge (`katRank`, darin Listenreihenfolge) mit Nr. · Gattung · Art · Familie ·
+      Deutscher Name · Kategorie · ZP · Synonyme · Bemerkungen plus Blatt »Info« (Liste, Arten, davon
+      ZP, Kategorien, Stand = Standardliste oder auf dem Gerät bearbeitet, Reihenfolge, Datum); Datei
+      `pflanzenliste_<profil>_<datum>.xlsx` wie die JSON-Sicherung. SheetJS bleibt **nur für den
+      Import** (`ensureXLSX` wird von keinem Export mehr berührt; Regel oben angepasst).
+      **Lern-Tool:** Knopf **»Excel«** (`#btnXlsxList`, `btn outline`) neben »Liste drucken«;
+      `exportLernliste()` nutzt dieselbe gefilterte Menge, Reihenfolge und Spaltenwahl wie die
+      Druckliste (`listGroups(p)` aus `buildPrintList` herausgezogen – gemeinsame Quelle), als
+      saubere Tabelle: Nr. · **Thema** (nur in der Themen-Ansicht, zum Filtern) · die Bogen-Spalten
+      in Formular-Reihenfolge · Familie (wenn nicht Bogen-Spalte) · ZP · Synonyme · Namensherkunft
+      (nur wenn sie auch gedruckt würde) · »gelernt« (leer, zum Abhaken); bei Fachwerkern mit
+      »nur Prüfungsstoff« ohne Familie/Synonyme. Blatt »Info« (Profil, Arten, Ansicht, Filter,
+      Spalten, Quelle, Hinweis auf erzeugte Lernhilfen, Datum). Datei
+      `pflanze-bw-lernliste-<profil>-<datum>.xlsx`. Hilfe, Tooltips, README, Technik-Doku,
+      THIRD-PARTY-NOTICES, Rechtliches nachgezogen. **Tests:** `tests/smoke.mjs` 6a3 (Haken statt
+      downloadText-Stub; der Export lädt SheetJS nicht) + 6a4 (Gesamt-Export: Knopf in der Gruppe
+      Liste, alle Arten trotz Suchfilter in Listenreihenfolge, Blätter/Kopf/Autofilter/Spalten, Info;
+      **Datei-Aufbau** über `zipParts()`: neun Teile, Content_Types zuerst, ohne Kompression,
+      Reihenfolge der Worksheet-Elemente, fixierte Kopfzeile, Stile 1/2/5 an Kopf/Gattung/Nummer,
+      Drucktitel, maskierte Sonderzeichen); `tests/learn.mjs` (Knopf, vier Dateien Thema/A–Z/Suche/
+      Fachwerker über einen XML-Leser `sheetRows()` – Kopfzeilen, 148 Zeilen, erste Art der ersten
+      Gruppe, Botanik kursiv, Info-Blatt, Suchfilter, Prüfungsstoff ohne Familie/Synonyme, leerer
+      Filter ohne Datei).
 
 ## Offene Aufgaben (TODO)
 

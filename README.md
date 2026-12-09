@@ -59,7 +59,12 @@ Arbeitsanweisungen für die Weiterentwicklung mit Claude Code stehen in
   Familie, deutscher Name, Kategorie, ZP, Synonyme; filterbar), **Bogen** (leerer Bogen in
   Schema-Reihenfolge mit Punktespalte; Gesamtpunkte, Prozent und Note nach dem linearen
   BW-Schlüssel als Formeln) und **Info** (Titel, Fachrichtung, Datum, Bewertung, Notenschlüssel,
-  zuständige Stelle). Geschrieben mit der ohnehin eingebetteten SheetJS-Bibliothek – ohne Netz.
+  zuständige Stelle). Geschrieben ohne Bibliothek (eigener kleiner `.xlsx`-Schreiber in
+  `src/shared.js`: fixierte Kopfzeile, Autofilter, Spaltenbreiten, botanische Namen kursiv) – ohne Netz.
+- **Gesamt-Export** (Verwaltung → Liste → »Excel exportieren«): die **ganze Liste des Profils** als
+  saubere `.xlsx`-Tabelle (Gattung, Art, Familie, deutscher Name, Kategorie, ZP, Synonyme,
+  Bemerkungen; Reihenfolge wie in der Liste, unabhängig von Suche und Filter) plus Blatt »Info«
+  (Profil, Artenzahl, Stand). Am Tablet über das Teilen-Menü.
 - **Prüfungen speichern (nach Prüfungsdatum):** eine gezogene Liste als
   Momentaufnahme (samt Schema) unter einem Prüfungsdatum sichern – im Tool
   wieder **laden**, **kopieren** (z. B. für den nächsten Prüfungstag), nach dem
@@ -169,7 +174,10 @@ auf das Prüfungswerkzeug (Einbahnstraße – Azubis sollen es nicht sehen).
   wahlweise **A–Z** (botanisch/deutsch), nach **Thema** oder nach botanischer
   **Familie** – und **durchsuchbar** (Name, Familie, Synonym; akzent-tolerant). Ein Klick auf eine Art öffnet direkt das Info-Modal
   (Quellen-Links + optionale Online-Infos). Familien lassen sich hier zusätzlich über
-  die Familien-Steckbriefe (ℹ) vertiefen.
+  die Familien-Steckbriefe (ℹ) vertiefen. Neben »Liste drucken« speichert **»Excel«** die
+  aktuell gefilterte Liste als `.xlsx`-Tabelle (eine Zeile je Art, in der Themen-Ansicht mit
+  Thema-Spalte, Familie und Synonyme dazu; Spalten wie beim Drucken gewählt) – zum Sortieren,
+  Filtern oder Weitergeben, am Handy über das Teilen-Menü; geschrieben ohne Bibliothek.
 - **Thematische Ordnung (wie im Unterricht):** Die Prüfungslisten sind alphabetisch,
   gelernt wird aber nach **Themen** – »große Laubbäume«, »Bodendecker & Zwergsträucher«,
   »Steinobst« … Das Lern-Tool ordnet jede Art zur Laufzeit einem Thema zu: **Gehölze**
@@ -422,7 +430,7 @@ Programmcode unverändert; der Lizenzhinweis steht am Anfang jeder Datei, und di
 - die **amtlichen Prüfungslisten und Leerbögen** der Regierungspräsidien
   Baden-Württemberg (`data/`, daraus `seeds/`, `data/leerboegen/`) – Material der
   zuständigen Stelle, hier als Grundlage genutzt;
-- **SheetJS Community Edition 0.18.5** (`lib/xlsx.full.min.js`, Excel-Import und -Export) –
+- **SheetJS Community Edition 0.18.5** (`lib/xlsx.full.min.js`, nur Excel-Import) –
   Apache License 2.0, mit der GPL vereinbar; Text in `lib/LICENSE.Apache-2.0.txt`;
 - Inhalte, die das Lern-Tool auf Wunsch von **Wikipedia/Wikimedia Commons** (CC BY-SA
   bzw. Lizenz je Datei) und **iNaturalist** (Lizenz je Foto) lädt – sie bleiben unter

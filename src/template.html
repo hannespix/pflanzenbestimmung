@@ -922,6 +922,7 @@ body{overflow-x:clip}
         <span class="glabel">Liste</span>
         <div class="grow">
           <button class="btn primary" id="btnImport" title="Excel-Liste (.xlsx/.xls) importieren. Kopfzeile, Gattung/Art-Trennung, Familie, deutscher Name, Kategorien und ZP werden automatisch erkannt. Vor dem Übernehmen kann die Liste ersetzt oder ergänzt werden."><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>Excel importieren</button>
+          <button class="btn" id="btnExport" title="Die ganze Liste dieses Profils als Excel-Datei (.xlsx) speichern: alle Arten mit Gattung, Art, Familie, deutschem Namen, Kategorie, ZP, Synonymen und Bemerkungen – in der Reihenfolge der Liste, unabhängig von Suche und Filter. Sauber formatiert (Kopfzeile fixiert, Filter, Spaltenbreiten) zum Weiterverarbeiten in Excel oder LibreOffice; am Tablet über das Teilen-Menü."><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1z"/><path d="M4 10h16M4 15h16M10 4v16"/></svg>Excel exportieren</button>
           <button class="btn" id="btnAdd" title="Eine einzelne Art von Hand hinzufügen: Gattung, Art, Familie, deutscher Name, Kategorie, Synonyme, Bemerkungen und ZP-Kennzeichen."><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>Art hinzufügen</button>
         </div>
       </div>
@@ -961,7 +962,7 @@ body{overflow-x:clip}
           <li><b>Bogen drucken</b>: im Dialog Prüfungsbogen (leer), Musterlösung (mit Antworten) oder
             <b>Excel-Liste (.xlsx)</b> wählen. Die Excel-Datei (<i>pruefung_&lt;Profil&gt;_&lt;Datum&gt;.xlsx</i>)
             hat drei Blätter: <b>Pflanzenliste</b> (die Pflanzen der Prüfung mit Gattung, Art, Familie, deutschem Name,
-            Kategorie, ZP und Synonymen – filterbar, zum Weiterverarbeiten in Excel oder LibreOffice), <b>Bogen</b> (leerer
+            Kategorie, ZP und Synonymen – filterbar, mit fixierter Kopfzeile und kursiven botanischen Namen, zum Weiterverarbeiten in Excel oder LibreOffice), <b>Bogen</b> (leerer
             Bogen in Schema-Reihenfolge mit Punktespalte; darunter Gesamtpunkte, Prozent und Note nach dem linearen
             BW-Schlüssel als Formeln – zum digitalen Auswerten) und <b>Info</b> (Titel, Fachrichtung, Datum, Bewertung,
             Notenschlüssel, zuständige Stelle). Sie enthält die Lösung und ist wie die Musterlösung nur für Prüfende;
@@ -989,6 +990,7 @@ body{overflow-x:clip}
         <h3>Liste &amp; Daten</h3>
         <dl class="hdl">
           <dt>Excel importieren</dt><dd>Liest eine .xlsx/.xls-Liste ein. Kopfzeile, Gattung/Art-Trennung, Familie, deutscher Name, Kategorien und ZP werden automatisch erkannt; beim Import kann die Liste ersetzt oder ergänzt werden.</dd>
+          <dt>Excel exportieren</dt><dd>Speichert die <b>ganze Liste</b> des Profils als .xlsx-Datei (<i>pflanzenliste_&lt;Profil&gt;_&lt;Datum&gt;.xlsx</i>): alle Arten mit Gattung, Art, Familie, deutschem Namen, Kategorie, ZP, Synonymen und Bemerkungen in der Reihenfolge der Liste – unabhängig von Suche und Filter –, dazu ein Blatt »Info« (Profil, Artenzahl, Stand). Sauber formatiert: fixierte Kopfzeile, Filter, Spaltenbreiten, botanische Namen kursiv; es wird nichts ins Netz geladen. Die Prüfungsliste einer gezogenen Prüfung exportierst du dagegen über <b>»Bogen drucken« → Excel-Liste</b>.</dd>
           <dt>Art hinzufügen</dt><dd>Fügt eine einzelne Art von Hand hinzu (mit Synonymen, Bemerkungen und ZP-Kennzeichen).</dd>
           <dt>JSON laden / Sichern</dt><dd>»Sichern« schreibt <b>alles</b> in eine .json-Datei: die Liste dieses Profils, alle gespeicherten Prüfungen und die Einstellungen. »JSON laden« erkennt den Dateityp automatisch: eine Gesamt-Sicherung wird komplett wiederhergestellt (inkl. Wechsel zum gesicherten Profil), eine einzelne Prüfungs-.json wird nur den gespeicherten Prüfungen hinzugefügt – die Pflanzenliste bleibt unangetastet. Eine <b>Lernstand-Datei des Lern-Tools</b> (.pbwl, »Sichern« dort) gehört nicht hierher – sie wird mit einem Hinweis abgewiesen.</dd>
           <dt>Standardliste</dt><dd>Verwirft die im Browser gespeicherten Änderungen dieses Profils und stellt die hinterlegte Liste wieder her.</dd>

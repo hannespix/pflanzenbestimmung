@@ -1577,7 +1577,10 @@ body.stagefull #stage>.sessionbar{
         gemeinsam haben und ein <b>Lerntipp</b> zum Erkennen. Über <b>»Liste drucken«</b> kommt die
         aktuell gefilterte Liste als übersichtliches <b>Studienblatt</b> aufs Papier – in der Form des
         Prüfungsbogens, mit hervorgehobenem botanischem Namen (dem Lernziel) und einer
-        <b>»gelernt«-Spalte zum Abhaken</b>. In der Zeile <b>»Drucken«</b> der Optionen-Klappe wählst du,
+        <b>»gelernt«-Spalte zum Abhaken</b>. Daneben speichert <b>»Excel«</b> dieselbe Liste als
+        .xlsx-Tabelle (eine Zeile je Art, in der Themen-Ansicht mit Thema-Spalte, Familie und Synonyme
+        dazu) – zum Sortieren, Filtern oder Weitergeben; am Handy über das Teilen-Menü, es wird nichts
+        ins Netz geladen. In der Zeile <b>»Drucken«</b> der Optionen-Klappe wählst du,
         <b>welche Spalten</b> gedruckt werden (nicht alle müssen aufs Blatt – z. B. Familie oder ZP
         weglassen), ob zu jeder Pflanze eine <b>Merkzeile zur Namensherkunft</b> erscheint
         (Bedeutung des botanischen Namens, Latein/Griechisch → Deutsch, kuratiert – ohne Gewähr), ob jede
@@ -1736,6 +1739,9 @@ body.stagefull #stage>.sessionbar{
     </div>
     <button class="btn primary printbtn" id="btnPrintList" title="Die aktuell gefilterte Liste als Studienblatt in der Form des Prüfungsbogens drucken. Spalten und Namensherkunft stellst du in der Klappe »Optionen« darunter ein.">
       <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-4a2 2 0 012-2h16a2 2 0 012 2v4a2 2 0 01-2 2h-2M6 14h12v7H6z"/></svg>Liste drucken
+    </button>
+    <button class="btn outline printbtn" id="btnXlsxList" title="Die aktuell gefilterte Liste als Excel-Datei (.xlsx) speichern – eine Zeile je Art, Spalten wie beim Drucken gewählt, in der Themen-Ansicht mit Thema-Spalte zum Filtern und Sortieren. Am Handy über das Teilen-Menü (z. B. in Dateien oder Drive speichern).">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1z"/><path d="M4 10h16M4 15h16M10 4v16"/></svg>Excel
     </button>
   </div>
 
