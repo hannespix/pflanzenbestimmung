@@ -20,9 +20,15 @@ function activeCols(){ return (schema&&schema.cols||[]).filter(c=>c.pts>0); }
 function ptsPer(){ return activeCols().reduce((s,c)=>s+(c.pts||0),0); }
 function drawTarget(){ return (schema&&schema.anzahl)||20; }
 
-/* ---- Notenstufen (Label/Farbe) für die lineare BW-Skala ----
-   Baden-Württemberg rechnet Pflanzenkenntnis linear/gleichmäßig (VGH BW, 24.1.1979);
-   ein IHK-Schlüssel wird hier bewusst nicht angeboten. */
+/* ---- Notenstufen (Label/Farbe) ----
+   Rechtsgrundlage: § 12 der Verordnung über die Durchführung von Abschlussprüfungen in den
+   Ausbildungsberufen der Landwirtschaft (VOAPLandw) vom 17.11.2008 (GBl. S. 414). Prüfungsleistungen
+   werden mit Dezimalnoten bewertet (1,0–1,4 sehr gut · 1,5–2,4 gut · 2,5–3,4 befriedigend ·
+   3,5–4,4 ausreichend · 4,5–5,4 mangelhaft · 5,5–6,0 ungenügend), »wobei zur Ermittlung der Noten
+   ein linearer Punkteschlüssel angewandt werden kann«; die zweite Dezimale bleibt unberücksichtigt
+   (§ 12 Abs. 2). Linear heißt: Note = 6 − 5 × Punkte ÷ Höchstpunkte. Hintergrund der gleichmäßigen
+   Zuordnung: VGH Baden-Württemberg, Urt. v. 24.1.1979 – XI 1690/76. Ein IHK-Schlüssel wird hier
+   bewusst nicht angeboten. */
 const GRADE = [
   {stufe:1, label:"sehr gut",     color:"#2b5138"},
   {stufe:2, label:"gut",          color:"#3d6b4d"},
@@ -31,7 +37,6 @@ const GRADE = [
   {stufe:5, label:"mangelhaft",   color:"#c96a5a"},
   {stufe:6, label:"ungenügend",   color:"#9c3b2e"}
 ];
-const thresholdPts = (min,max) => Math.ceil(min*max/100);
 
 /* ---- Prüfungsschema & Profile ----
    scaleCfg zeigt immer auf schema.scale des aktiven Profils. */
@@ -105,12 +110,16 @@ function linDez(pct,G){
   return 6.0;
 }
 const dez1 = d => d.toFixed(1).replace(".",",");
-/* Note für erreichte Punkte (lineare BW-Skala) */
-function computeGrade(raw,max){
+/* dezCut, stufeOfDez, DEZ_RANGE, NOTE_LAW: src/shared.js (auch die Probeprüfung im Lern-Tool rechnet so). */
+/* Note für erreichte Punkte: Dezimalnote aus dem linearen Punkteschlüssel, Stufe aus der Dezimalnote.
+   Genau auf einer Grenze (z. B. 90 % = 1,5) gilt deshalb die schlechtere Stufe. */
+function gradeFor(raw,max,lin){
   const p=Math.max(0,Math.min(raw,max)), pct=max>0?p/max*100:0;
-  const b=linBands(scaleCfg.lin).find(x=>pct>=x.lo)||GRADE[5];
-  return {p,pct,stufe:b.stufe,label:b.label,color:b.color,dez:dez1(linDez(pct,scaleCfg.lin))};
+  const d=dezCut(linDez(pct,lin)), g=GRADE[stufeOfDez(d)-1];
+  return {p,pct,stufe:g.stufe,label:g.label,color:g.color,dezNum:d,dez:dez1(d)};
 }
+function computeGrade(raw,max){ return gradeFor(raw,max,scaleCfg.lin); }
+const linDefault = G => [90,70,50,30,10].every((v,i)=>G[i]===v);   // Standardgrenzen = die Gerade 6 − 5 × Anteil
 
 /* ---------- Zustand ---------- */
 let cache=[];                 // alle Arten (Array von Objekten)
@@ -696,12 +705,16 @@ function sheetTitleFor(fam){
     : fam==="gala" ? base+" im Gartenbau GALA"
     : fam==="prod" ? base+" im Gartenbau" : base;
 }
-// Notengrenzen in Punkten (»1 ab 180 · 2 ab 140 · … · 6 unter 20«), wie auf der Musterlösung
+// Notenbereiche in Punkten, wie auf der Musterlösung: »1,0–1,4 über 180 · 1,5–2,4 über 140 · … · 5,5–6,0 bis 20 P.«
+// »über«, weil genau auf der Grenze die Dezimalnote x,5 und damit die schlechtere Stufe gilt.
 function scaleLin(scale){ return (scale&&Array.isArray(scale.lin)&&scale.lin.length===5)?scale.lin:[90,70,50,30,10]; }
+const edgePts = (pct,max) => fmtPts(Math.round(pct*max)/100);
 function gradeKeyText(scale,maxP){
-  const B=linBands(scaleLin(scale));
-  return B.map(b=>b.stufe===6?`6 unter ${thresholdPts(B[4].lo,maxP)}`:`${b.stufe} ab ${thresholdPts(b.lo,maxP)}`).join(" · ");
+  const G=scaleLin(scale);
+  const t=DEZ_RANGE.map((r,i)=> i<5 ? `${r} über ${edgePts(G[i],maxP)}` : `${r} bis ${edgePts(G[4],maxP)} P.`).join(" · ");
+  return linDefault(G) ? `${t} · Note = 6 − 5 × Punkte ÷ ${fmtPts(maxP)}, zweite Dezimale entfällt` : t;
 }
+const GRADE_SOURCE = "linearer Punkteschlüssel, § 12 VOAPLandw";
 function buildSheet(mode,ctx){ // mode: 'blank' | 'solution'; ctx optional (gespeicherte Prüfung)
   ctx=ctx||{};
   const plants=ctx.plants||selectedPlants();
@@ -742,7 +755,7 @@ function buildSheet(mode,ctx){ // mode: 'blank' | 'solution'; ctx optional (gesp
   let solMeta="", solScale="";
   if(sol){
     const key=gradeKeyText(scale,maxP);
-    const keyLabel="linear, Baden-Württemberg";
+    const keyLabel=GRADE_SOURCE;
     solMeta=`<div class="sheet-meta">Fachrichtung ${esc(def.fr)} · ${esc(def.niveau)} · Prüfung am ${esc(dateStr)} ·
       ${plants.length} Pflanzen · max. ${fmtPts(maxP)} Punkte
       ${norm(settings&&settings.pruefendeNote)?`<span class="solution-note">${esc(settings.pruefendeNote)}</span>`:""}</div>`;
@@ -787,7 +800,7 @@ function printSheet(mode,ex){ // ex optional: soeben gespeicherte/aktualisierte 
    Schreiber xlsxWrite (shared.js, kein SheetJS nötig) – gestaltet: grüne Kopfzeile, botanische Namen
    kursiv, fixierte Kopfzeile, Autofilter, Spaltenbreiten, Druckeinrichtung. Drei Blätter:
    »Pflanzenliste« (Musterlösung als Tabelle), »Bogen« (leerer Bogen in Schema-Reihenfolge mit
-   Punktespalte, Summe, Prozent und Note nach dem linearen BW-Schlüssel als Formeln) und »Info«
+   Punktespalte, Summe, Prozent, Dezimalnote und Notenstufe nach dem linearen Punkteschlüssel als Formeln) und »Info«
    (Angaben zur Prüfung). ctx wie bei buildSheet (gespeicherte Prüfung) oder leer = aktuelle Auswahl.
    Dateiname wie die Prüfungs-JSON: pruefung_<profil>_<datum>.xlsx. */
 const XH=t=>({v:t,s:"h"}), XI=t=>norm(t)?{v:norm(t),s:"i"}:null, XS=t=>norm(t)||null, XC=t=>t?{v:t,s:"c"}:null, XB=t=>({v:t,s:"b"}), XW=t=>norm(t)?{v:norm(t),s:"wrap"}:null;
@@ -814,14 +827,21 @@ function exportXlsx(ctx){
   const pc=xlsxCol(head2.length-1), last=rows2.length+1, sumRow=last+2;   // Zeile der Gesamtsumme (1-basiert): Kopf, Daten, Leerzeile, Summe
   const lin=scaleLin(sch.scale||scaleCfg);
   const pct=`${pc}${sumRow}*100/${maxP}`;
-  const noteF=`IF(${pct}>=${lin[0]},1,IF(${pct}>=${lin[1]},2,IF(${pct}>=${lin[2]},3,IF(${pct}>=${lin[3]},4,IF(${pct}>=${lin[4]},5,6)))))`;
-  // Formelzellen mit Startwert (leerer Bogen: 0 Punkte, 0 %, Note 6); Excel rechnet beim Öffnen und Eintragen neu
+  // Dezimalnote: linearer Punkteschlüssel, zweite Dezimale abgeschnitten (§ 12 VOAPLandw). Bei den Standardgrenzen
+  // die Gerade 6 − 5 × Anteil, bei eigenen Grenzen stückweise linear wie linDez(). ROUND(…,6) fängt Gleitkomma-Reste ab.
+  const L=lin, dezRaw = linDefault(L) ? `6-5*${pc}${sumRow}/${maxP}`
+    : `IF(${pct}>=${L[0]},1.5-0.5*(${pct}-${L[0]})/${100-L[0]},IF(${pct}>=${L[1]},2.5-(${pct}-${L[1]})/${L[0]-L[1]},IF(${pct}>=${L[2]},3.5-(${pct}-${L[2]})/${L[1]-L[2]},IF(${pct}>=${L[3]},4.5-(${pct}-${L[3]})/${L[2]-L[3]},IF(${pct}>=${L[4]},5.5-(${pct}-${L[4]})/${L[3]-L[4]},6-0.5*${pct}/${L[4]})))))`;
+  const noteF=`ROUNDDOWN(ROUND(${dezRaw},6),1)`;
+  const nc=`${pc}${sumRow+3}`;   // Zelle der Dezimalnote
+  const wordF=`IF(${nc}<1.5,"sehr gut",IF(${nc}<2.5,"gut",IF(${nc}<3.5,"befriedigend",IF(${nc}<4.5,"ausreichend",IF(${nc}<5.5,"mangelhaft","ungenügend")))))`;
+  // Formelzellen mit Startwert (leerer Bogen: 0 Punkte, 0 %, Note 6,0); Excel rechnet beim Öffnen und Eintragen neu
   const bogen={ name:"Bogen", head:true, landscape:cols.length>3, cols:[5,...cols.map(()=>30),10],
     rows:[head2.map(XH), ...rows2, [],
       [XB("Gesamtpunkte"),...pad,{v:0,f:`SUM(${pc}2:${pc}${last})`,s:"b"}],
       [XB("davon maximal"),...pad,maxP],
       [XB("Prozent"),...pad,{v:0,f:`IF(${maxP}>0,ROUND(${pct},1),0)`}],
-      [XB("Note (linear, Baden-Württemberg)"),...pad,{v:6,f:noteF,s:"b"}],
+      [XB("Note ("+GRADE_SOURCE+")"),...pad,{v:6,f:noteF,s:"b"}],
+      [XB("Notenstufe"),...pad,{v:"ungenügend",f:wordF}],
       [XB("Notenschlüssel"),...pad,gradeKeyText(sch.scale||scaleCfg,maxP)]] };
 
   // Blatt 3: Info (Angaben zur Prüfung, wie Kopf und Fuß der Musterlösung)
@@ -829,7 +849,8 @@ function exportXlsx(ctx){
   const info=[["Titel",sheetTitleFor(fam)],["Fachrichtung",def.fr||""],["Ausbildung",def.niveau||""],
     ["Prüfungsdatum",fmtDate(date)],["Bezeichnung",norm(ctx.label||"")],["Pflanzen",plants.length],
     ["Bewertung je Pflanze",cols.map(c=>`${FIELD_LABEL[c.key]||c.key} ${fmtPts(c.pts)}`).join(" · ")+` = ${fmtPts(per)} Punkte`],
-    ["Gesamtpunkte (maximal)",maxP],["Notenschlüssel (linear, Baden-Württemberg)",gradeKeyText(sch.scale||scaleCfg,maxP)]];
+    ["Gesamtpunkte (maximal)",maxP],["Notenschlüssel ("+GRADE_SOURCE+")",gradeKeyText(sch.scale||scaleCfg,maxP)],
+    ["Rechtsgrundlage",NOTE_LAW]];
   if(fam==="gala") info.push(["Hinweis","Schreibfehler führen zur Halbierung der Punktezahl"]);
   if(foot) info.push(["Zuständige Stelle",foot]);
   info.push(["Exportiert am",fmtDate(todayISO())],["Erzeugt mit","Pflanzenkenntnis · Prüfungswerkzeug (pflanze-bw.de/pruefung)"],
@@ -1925,23 +1946,23 @@ function renderGrader(){
   else{
     const r=computeGrade(raw,max); hitStufe=r.stufe;
     const over = raw>max ? ` <span style="color:var(--madder)">(auf ${max} begrenzt)</span>`:"";
-    res.innerHTML=`<div class="badge" style="background:${r.color}"><span class="num">${r.stufe}</span><span class="z">NOTE</span></div>
+    res.innerHTML=`<div class="badge" style="background:${r.color}"><span class="num">${r.dez}</span><span class="z">NOTE</span></div>
       <div class="txt"><div class="word" style="color:${r.color}">${r.label}</div>
-        <div class="detail">${(r.p%1?r.p.toFixed(1).replace('.',','):r.p)} / ${max} P.${over}</div>
-        <div class="detail">${r.pct.toFixed(1).replace('.',',')} % · dezimal ${r.dez}</div></div>`;
+        <div class="detail">${fmtPts(r.p)} / ${max} P.${over}</div>
+        <div class="detail">${r.pct.toFixed(1).replace('.',',')} % · Notenstufe ${r.stufe} (${DEZ_RANGE[r.stufe-1]})</div></div>`;
     mark.innerHTML=`<div class="pin" style="left:${r.pct}%" data-pct="${r.pct.toFixed(0)} %"></div>`;
   }
 
   // Schwellen-Tabelle (Grenzen editierbar)
+  // »über«: genau auf der Grenze ergibt der Schlüssel x,5 – und x,5 gehört zur schlechteren Stufe (§ 12 VOAPLandw)
   const rows=bands.map(b=>{
-    const lo=thresholdPts(b.lo,max);
-    const hi=b.stufe===1?max:(thresholdPts(bands[b.stufe-2].lo,max)-1);
-    const range=b.stufe===6?`0 – ${thresholdPts(bands[4].lo,max)-1}`:`${lo} – ${hi}`;
+    const hi=b.stufe===1?max:edgePts(bands[b.stufe-2].lo,max);
+    const range=b.stufe===6?`0 bis ${edgePts(bands[4].lo,max)}`:`über ${edgePts(b.lo,max)} bis ${hi}`;
     const pctCell = b.stufe<=5
-      ? `ab <input class="gedge" type="number" min="1" max="99" step="1" value="${b.lo}" data-i="${b.stufe-1}" aria-label="Note ${b.stufe}: Untergrenze in Prozent"> %`
-      : `0–${bands[4].lo-1} %`;
+      ? `über <input class="gedge" type="number" min="1" max="99" step="1" value="${b.lo}" data-i="${b.stufe-1}" aria-label="Note ${b.stufe}: Untergrenze in Prozent"> %`
+      : `bis ${bands[4].lo} %`;
     return `<tr class="${b.stufe===hitStufe?'hit':''}">
-      <td class="g"><span class="swatch" style="background:${b.color}"></span>${b.stufe}</td>
+      <td class="g"><span class="swatch" style="background:${b.color}"></span>${DEZ_RANGE[b.stufe-1]}</td>
       <td>${b.label}</td><td class="pct">${pctCell}</td><td class="pts">${range}</td></tr>`;
   }).join("");
   $("#gTable").innerHTML=`<thead><tr><th>Note</th><th></th><th>Prozent</th><th style="text-align:right">Punkte (${max})</th></tr></thead><tbody>${rows}</tbody>`;
@@ -1955,7 +1976,12 @@ function renderGrader(){
     scaleCfg.lin=G.map(x=>Math.max(1,Math.min(99,x))); saveCfg(); renderGrader();
   });
 
-  $("#gNote").textContent = "Gleichmäßige (lineare) Skala – jede Note gleiche Spannweite, Grenzen anpassbar (VGH BW, Urt. 24.1.1979). Dezimalnote linear.";
+  $("#gNote").innerHTML = (linDefault(scaleCfg.lin)
+      ? "Linearer Punkteschlüssel: <b>Note = 6 − 5 × Punkte ÷ Höchstpunkte</b>, die zweite Dezimale entfällt. "
+      : "Eigene Grenzen eingestellt: Die Dezimalnote verläuft zwischen den Grenzen linear, die zweite Dezimale entfällt. ")
+    + "Genau auf einer Grenze gilt die schlechtere Stufe (90 % = 1,5 = gut). "
+    + "Grundlage: "+esc(NOTE_LAW)+". "
+    + "Zur gleichmäßigen Zuordnung: VGH Baden-Württemberg, Urt. v. 24.1.1979 – XI 1690/76.";
 }
 
 /* ============================================================

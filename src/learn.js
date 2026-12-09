@@ -1636,15 +1636,21 @@ function startGuided(){
    zufällig aus der ganzen Liste (bei »nur ZP-relevant« nur aus diesen), jede als Bild, und zu
    jeder ALLE bewerteten Felder des Bogens zum Selbst-Eingeben – mit den Punkten der Fachrichtung
    (PRINT_COLS). Keine zweite Chance je Pflanze (requeueCurrent setzt aus), Schreibfehler halbieren
-   die Punkte des Feldes (wie auf dem amtlichen Bogen). Am Ende Punkte, Prozent und Note nach dem
-   linearen Schlüssel Baden-Württembergs (1 ≥ 90 % · 2 ≥ 70 · 3 ≥ 50 · 4 ≥ 30 · 5 ≥ 10 · sonst 6 –
-   derselbe Standard wie im Prüfungswerkzeug). Technisch eine geführte Sitzung, deren Form für jede
+   die Punkte des Feldes (wie auf dem amtlichen Bogen). Am Ende Punkte, Prozent und die Dezimalnote
+   nach dem linearen Punkteschlüssel (§ 12 VOAPLandw: Note = 6 − 5 × Punkte ÷ Höchstpunkte, zweite
+   Dezimale entfällt; 1,0–1,4 sehr gut … 5,5–6,0 ungenügend – dieselbe Rechnung wie im
+   Prüfungswerkzeug, Bausteine in shared.js). Technisch eine geführte Sitzung, deren Form für jede
    Karte »photoExam« ist (sess.probe = true); so zählt sie in den Lernstand und ist über den
    Duell-Link teilbar (CH_PROBE). Das Segment »nur ZP« am Knopf ruft startProbe({zp:true}) auf:
    dieselbe Prüfung, gezogen nur aus den für die Zwischenprüfung markierten Arten (sess.probeZp –
    »Neue Probeprüfung« behält den Umfang, Banner/Nachricht nennen ihn, Link-Bit CH_PROBE_ZP). */
-const GRADE_EDGES = [90,70,50,30,10];            // Prozent-Untergrenzen der Noten 1..5 (Baden-Württemberg, linear)
-function gradeOf(pct){ for(let i=0;i<GRADE_EDGES.length;i++){ if(pct>=GRADE_EDGES[i]) return i+1; } return 6; }
+/* Note der Probeprüfung: Dezimalnote aus den Bogenpunkten, Stufe und Wort aus der Dezimalnote.
+   Genau auf einer Grenze gilt die schlechtere Stufe (90 % = 1,5 = gut; 50 % = 3,5 = ausreichend). */
+function probeNote(sum,max){
+  const d = max>0 ? dezCut(6 - 5*Math.max(0,Math.min(sum,max))/max) : 6, st = stufeOfDez(d);
+  return { d, txt:d.toFixed(1).replace(".",","), stufe:st, wort:NOTE_WORD[st-1] };
+}
+function gradeOf(pct){ return probeNote(pct,100).stufe; }   // Notenstufe zu einem Prozentwert
 function probeCount(){ return isFachwerker() ? 15 : 20; }   // Pflanzen je Bogen (Fachwerker/in 15, Gärtner/in 20)
 function startProbe(o){                            // o.zp: nur ZP-relevante Arten (Segment »nur ZP«); sonst gilt die Option »nur ZP-relevant«
   endChallengeOverride();
@@ -1752,7 +1758,8 @@ function finishSession(){
   const accEff = auto ? accS : acc, doneEff = auto ? scoredN : sess.done;
   const probe = !!sess.probe, probeZp = !!sess.probeZp;   // Probeprüfung (ggf. nur ZP-Arten)
   const probePct = probe && sess.pts && sess.pts.max ? Math.round(sess.pts.sum/sess.pts.max*100) : null;   // Probeprüfung: Prozent der Bogenpunkte
-  let extra = "", gewonnen = probe ? (!aborted && probePct!=null && probePct>=70)   // Note 2 oder besser
+  const pNote = probePct!=null ? probeNote(sess.pts.sum, sess.pts.max) : null;
+  let extra = "", gewonnen = probe ? (!aborted && pNote && pNote.d<2.5)   // »gut« oder besser
                            : auto ? (scoredN>0 && accS>=80) : (scoreable() && sess.done>0 && acc>=80);   // ohne Duell: gute Quote reicht
   if(ch){                                        // Vergleich Du ↔ Herausforderer
     const theirAcc = ch.t ? Math.round(ch.s/ch.t*100) : 0;
@@ -1782,9 +1789,10 @@ function finishSession(){
   // Auswahl-Quiz spielen; die Übungsformen wandern jetzt im Link mit.
   const teilbar = auto ? scoredN>0 : (scoreable() && sess.done>0);
   const share = teilbar ? shareBlockHTML(ch ? "Mein Ergebnis zurückschicken" : "Ergebnis teilen · herausfordern") : "";
-  const noteHTML = (probe && !aborted && probePct!=null)   // Probeprüfung: Note nach dem BW-Schlüssel – nur vollständig gespielt
-    ? `<div class="grade"><span class="g-n">Note ${gradeOf(probePct)}</span><span class="g-sub">${probePct} % · ${nfmt(sess.pts.sum)} von ${nfmt(sess.pts.max)} Punkten</span></div>
-       <p class="g-key">Notenschlüssel Baden-Württemberg (linear): ${GRADE_EDGES.map((e,i)=>`${i+1} ab ${e} %`).join(" · ")} · 6 darunter</p>` : "";
+  const noteHTML = (probe && !aborted && pNote)   // Probeprüfung: Note nach dem linearen Punkteschlüssel – nur vollständig gespielt
+    ? `<div class="grade"><span class="g-n">Note ${pNote.txt}</span><span class="g-w">${pNote.wort}</span><span class="g-sub">${probePct} % · ${nfmt(sess.pts.sum)} von ${nfmt(sess.pts.max)} Punkten</span></div>
+       <p class="g-key">Linearer Punkteschlüssel: Note = 6 − 5 × Punkte ÷ Höchstpunkte, die zweite Dezimale entfällt. ${DEZ_RANGE.map((r,i)=>`${r} ${NOTE_WORD[i]}`).join(" · ")}.
+       <span class="g-law">Grundlage: § 12 VOAPLandw (Prüfungsverordnung für die Agrarberufe in Baden-Württemberg).</span></p>` : "";
   const stage=$("#stage");
   stage.innerHTML = `<div class="stage-empty${probe?" probe":""}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 6L9 17l-5-5"/></svg>
@@ -5159,7 +5167,7 @@ window.herbData=herbData;
 window.openHerbarium=openHerbarium;
 window.rankOf=rankOf;             // für Tests: Ränge (nur Lernstand), Combo
 window.RANKS=RANKS;
-window.startProbe=startProbe; window.gradeOf=gradeOf; window.probeCount=probeCount;   // Probeprüfung (für Tests)
+window.startProbe=startProbe; window.gradeOf=gradeOf; window.probeNote=probeNote; window.probeCount=probeCount;   // Probeprüfung (für Tests)
 window.__installReset=()=>{ installEvt=null; installDone=false; syncInstallUI(); };      // Installations-Zustand (für Tests)
 window.openInstallHow=openInstallHow;
 window.isCultivarName=isCultivarName;

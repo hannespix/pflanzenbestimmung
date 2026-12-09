@@ -159,18 +159,46 @@ async function main() {
   assert(/^aus Auswahl:/.test(active.openState.gSync || ""),
     "Notenrechner: »Höchstpunktzahl aus Auswahl«-Knopf muss verständlich beschriftet sein (»aus Auswahl: … P.«), war: " + JSON.stringify(active.openState.gSync));
 
-  // 1b2) IHK-Notenschlüssel entfernt: kein Modus-Umschalter, keine »IHK«-Option; immer linear.
-  //      Diskriminator: bei 50 % gibt linear Note 3 (Grenze 50), IHK gäbe Note 4.
+  // 1b2) IHK-Notenschlüssel entfernt: kein Modus-Umschalter, keine »IHK«-Option; immer der lineare
+  //      Punkteschlüssel nach § 12 VOAPLandw (Note = 6 − 5 × Punkte ÷ Höchstpunkte, zweite Dezimale entfällt,
+  //      Stufe aus der Dezimalnote). Diskriminator: 40 % → 4,0 ausreichend (IHK gäbe mangelhaft).
   const noIhk = await page.evaluate(() => {
     openGrader();
     const g = document.querySelector("#graderScrim");
     const hasToggle = !!document.querySelector("#gMode") || /IHK/i.test(g.textContent);
-    const at50 = computeGrade(100, 200).stufe;   // 50 % → linear = Note 3
+    const G = (a, m) => { const r = computeGrade(a, m); return r.dez + " " + r.label + " " + r.stufe; };
+    const at40 = G(80, 200);
+    // Grenzen: genau auf der Grenze gilt x,5 und damit die schlechtere Stufe; abschneiden statt runden
+    const kette = [[200, 200], [181, 200], [180.5, 200], [180, 200], [157, 200], [156, 200], [140, 200], [100, 200], [60.5, 200], [60, 200], [20, 200], [0, 200],
+      [72, 80], [72.5, 80], [54, 60], [54.25, 60]].map(x => G(x[0], x[1]));
+    const gMax0 = document.querySelector("#gMax").value;
+    document.querySelector("#gMax").value = 200; document.querySelector("#gPts").value = 156; renderGrader();
+    const badge = document.querySelector("#gRes .badge .num").textContent, wort = document.querySelector("#gRes .word").textContent;
+    const detail = document.querySelector("#gRes").textContent;
+    const zeilen = [...document.querySelectorAll("#gTable tbody tr")].map(tr => tr.querySelector("td.g").textContent.trim() + "|" + tr.querySelector("td.pct").textContent.replace(/\s+/g, " ").trim() + "|" + tr.querySelector("td.pts").textContent.trim());
+    const hit = (document.querySelector("#gTable tr.hit td.g") || {}).textContent || "";
+    const quelle = document.querySelector("#gNote").textContent;
+    const key200 = gradeKeyText(null, 200), keyEigen = gradeKeyText({ lin: [92, 81, 67, 50, 30] }, 200);
+    const hilfe = document.querySelector("#helpPanel").textContent;
+    document.querySelector("#gPts").value = ""; document.querySelector("#gMax").value = gMax0; renderGrader();
     document.querySelector("#graderScrim .pclose").click();
-    return { hasToggle, at50 };
+    return { hasToggle, at40, kette, badge, wort, detail, zeilen, hit, quelle, key200, keyEigen,
+      hilfe: /§ 12/.test(hilfe) && /VOAPLandw/.test(hilfe) && /XI 1690\/76/.test(hilfe) && /6 − 5 × Punkte ÷ Höchstpunkte/.test(hilfe) };
   });
   assert(!noIhk.hasToggle, "Notenrechner darf keinen IHK-Umschalter/keine IHK-Option mehr haben: " + JSON.stringify(noIhk));
-  assert(noIhk.at50 === 3, "Notenskala muss linear sein (50 % → Note 3, nicht IHK-Note 4): " + JSON.stringify(noIhk));
+  assert(noIhk.at40 === "4,0 ausreichend 4", "Notenskala muss linear sein (40 % → 4,0 ausreichend, nicht IHK-mangelhaft): " + JSON.stringify(noIhk.at40));
+  assert(noIhk.kette.join("|") === ["1,0 sehr gut 1", "1,4 sehr gut 1", "1,4 sehr gut 1", "1,5 gut 2", "2,0 gut 2", "2,1 gut 2", "2,5 befriedigend 3", "3,5 ausreichend 4",
+      "4,4 ausreichend 4", "4,5 mangelhaft 5", "5,5 ungenügend 6", "6,0 ungenügend 6", "1,5 gut 2", "1,4 sehr gut 1", "1,5 gut 2", "1,4 sehr gut 1"].join("|"),
+    "§ 12 VOAPLandw: Dezimalnote = 6 − 5 × Anteil, zweite Dezimale abgeschnitten (157/200 = 2,0), Stufe aus der Dezimalnote (180/200 = 1,5 = gut; 100/200 = 3,5 = ausreichend): " + JSON.stringify(noIhk.kette));
+  assert(noIhk.badge === "2,1" && noIhk.wort === "gut" && /Notenstufe 2 \(1,5–2,4\)/.test(noIhk.detail) && /^1,5–2,4/.test(noIhk.hit.trim()),
+    "Notenrechner zeigt die Dezimalnote groß, das Wort und die Stufe mit ihrem Bereich: " + JSON.stringify([noIhk.badge, noIhk.wort, noIhk.detail, noIhk.hit]));
+  assert(noIhk.zeilen.length === 6 && noIhk.zeilen[0] === "1,0–1,4|über %|über 180 bis 200" && noIhk.zeilen[1] === "1,5–2,4|über %|über 140 bis 180" && noIhk.zeilen[5] === "5,5–6,0|bis 10 %|0 bis 20",
+    "Schwellentabelle: Dezimalbereiche, »über« statt »ab« (auf der Grenze gilt die schlechtere Stufe): " + JSON.stringify(noIhk.zeilen));
+  assert(/§ 12/.test(noIhk.quelle) && /VOAPLandw/.test(noIhk.quelle) && /GBl\. S\. 414/.test(noIhk.quelle) && /XI 1690\/76/.test(noIhk.quelle) && /6 − 5 × Punkte ÷ Höchstpunkte/.test(noIhk.quelle) && noIhk.hilfe,
+    "Quelle des Notenschlüssels steht am Notenrechner und in der Hilfe (Verordnung mit Fundstelle, Urteil mit Aktenzeichen): " + JSON.stringify([noIhk.quelle, noIhk.hilfe]));
+  assert(noIhk.key200 === "1,0–1,4 über 180 · 1,5–2,4 über 140 · 2,5–3,4 über 100 · 3,5–4,4 über 60 · 4,5–5,4 über 20 · 5,5–6,0 bis 20 P. · Note = 6 − 5 × Punkte ÷ 200, zweite Dezimale entfällt"
+      && noIhk.keyEigen === "1,0–1,4 über 184 · 1,5–2,4 über 162 · 2,5–3,4 über 134 · 3,5–4,4 über 100 · 4,5–5,4 über 60 · 5,5–6,0 bis 60 P.",
+    "Schlüsseltext der Musterlösung: Bereiche in Punkten, Formel nur bei den Standardgrenzen: " + JSON.stringify([noIhk.key200, noIhk.keyEigen]));
 
   // 1b3) Flag-Leck: »Neue Art anlegen« (setzt selectNewAfterSave) per Esc abbrechen darf
   // nicht dazu führen, dass eine SPÄTER regulär angelegte Art ungewollt in der Auswahl landet.
@@ -416,7 +444,7 @@ async function main() {
         head: list[0], rows: list.length - 1, row1: list[1], sel1: [1, sel[0].gattung, sel[0].art, sel[0].familie, sel[0].deutscher_name, sel[0].kategorie, sel[0].zp ? "ZP" : "", sel[0].synonyme || ""],
         af: (wb.Sheets["Pflanzenliste"]["!autofilter"] || {}).ref, ncols: (wb.Sheets["Pflanzenliste"]["!cols"] || []).length,
         bHead: bogen[0], bRows: bogen.slice(1, list.length).every((r, i) => r[0] === i + 1 && r.slice(1).every(c => c === "")), pc, sumRow,
-        sumF: f(sumRow), sumV: v(sumRow), maxV: v(sumRow + 1), pctF: f(sumRow + 2), noteF: f(sumRow + 3), noteV: v(sumRow + 3), keyTxt: bogen[sumRow + 3] && bogen[sumRow + 3].slice(-1)[0],
+        sumF: f(sumRow), sumV: v(sumRow), maxV: v(sumRow + 1), pctF: f(sumRow + 2), noteF: f(sumRow + 3), noteV: v(sumRow + 3), wordF: f(sumRow + 4), wordV: v(sumRow + 4), noteLbl: bogen[sumRow + 2] && bogen[sumRow + 2][0], keyTxt: bogen[sumRow + 4] && bogen[sumRow + 4].slice(-1)[0],
         info: Object.fromEntries(info), r2: { name: r2.name, rowHidden, n2, datum: info2["Prüfungsdatum"], bez: info2["Bezeichnung"] },
         leer, leerToast, got: got.length, libBefore };
     } finally { window.__saveFileHook = realHook; }
@@ -426,10 +454,11 @@ async function main() {
     const LBL = fw ? { gattung: "Gattung (botanisch)", art: "Art (botanisch)", familie: "Familie (botanisch)", deutscher_name: "Deutscher Name" }
                    : { gattung: "Gattungsname", art: "Artname", familie: "Familienname", deutscher_name: "Deutscher Name" };
     const FL = { gattung: "Gattung", art: "Art", familie: "Familie", deutscher_name: "Deutscher Name" };
-    const maxP = xl.n * xl.per, thr = xl.lin.map(l => Math.ceil(l * maxP / 100)), pct = `${xl.pc}${xl.sumRow}*100/${maxP}`;   // Prozent/Note rechnen mit der Summenzelle
+    const maxP = xl.n * xl.per, thr = xl.lin.map(l => fmt(l * maxP / 100)), pct = `${xl.pc}${xl.sumRow}*100/${maxP}`;   // Prozent/Note rechnen mit der Summenzelle
     const expHead = ["Nr.", ...xl.colKeys.map((k, i) => `${LBL[k]} (${fmt(xl.colPts[i])} P.)`), "Punkte"];
-    const expNote = `IF(${pct}>=${xl.lin[0]},1,IF(${pct}>=${xl.lin[1]},2,IF(${pct}>=${xl.lin[2]},3,IF(${pct}>=${xl.lin[3]},4,IF(${pct}>=${xl.lin[4]},5,6)))))`;
-    const expKey = `1 ab ${thr[0]} · 2 ab ${thr[1]} · 3 ab ${thr[2]} · 4 ab ${thr[3]} · 5 ab ${thr[4]} · 6 unter ${thr[4]}`;
+    const expNote = `ROUNDDOWN(ROUND(6-5*${xl.pc}${xl.sumRow}/${maxP},6),1)`, nc = `${xl.pc}${xl.sumRow + 3}`;
+    const expWord = `IF(${nc}<1.5,"sehr gut",IF(${nc}<2.5,"gut",IF(${nc}<3.5,"befriedigend",IF(${nc}<4.5,"ausreichend",IF(${nc}<5.5,"mangelhaft","ungenügend")))))`;
+    const expKey = `1,0–1,4 über ${thr[0]} · 1,5–2,4 über ${thr[1]} · 2,5–3,4 über ${thr[2]} · 3,5–4,4 über ${thr[3]} · 4,5–5,4 über ${thr[4]} · 5,5–6,0 bis ${thr[4]} P. · Note = 6 − 5 × Punkte ÷ ${fmt(maxP)}, zweite Dezimale entfällt`;
     const expBew = xl.colKeys.map((k, i) => `${FL[k]} ${fmt(xl.colPts[i])}`).join(" · ") + ` = ${fmt(xl.per)} Punkte`;
     assert(JSON.stringify(xl.cards) === JSON.stringify(["printBlank", "printSolution", "printXlsx"]), "Druck-Dialog braucht drei Karten (Bogen, Musterlösung, Excel): " + JSON.stringify(xl.cards));
     assert(xl.solRed !== xl.xlColor, "Nur die Musterlösung trägt das rote Symbol, die Excel-Karte nicht: " + xl.solRed + " / " + xl.xlColor);
@@ -445,12 +474,12 @@ async function main() {
     assert(JSON.stringify(xl.bHead) === JSON.stringify(expHead) && xl.bRows && /\(3 P\.\)/.test(xl.bHead[1]),
       "Blatt Bogen: Spalten wie der Prüfungsbogen (mit Punkten), Zeilen leer bis auf die Nummer: " + JSON.stringify([xl.bHead, expHead, xl.bRows]));
     assert(xl.sumF === `SUM(${xl.pc}2:${xl.pc}${xl.n + 1})` && xl.sumV === 0 && xl.maxV === maxP && xl.pctF === `IF(${maxP}>0,ROUND(${pct},1),0)`
-      && xl.noteF === expNote && xl.noteV === 6 && xl.keyTxt === expKey,
-      "Blatt Bogen: Summe, Maximum, Prozent und Note als Formeln (linearer BW-Schlüssel) + Schlüsseltext: " + JSON.stringify([xl.sumF, xl.sumV, xl.maxV, xl.pctF, xl.noteF, expNote, xl.noteV, xl.keyTxt, expKey]));
+      && xl.noteF === expNote && xl.noteV === 6 && xl.wordF === expWord && xl.wordV === "ungenügend" && /§ 12 VOAPLandw/.test(xl.noteLbl || "") && xl.keyTxt === expKey,
+      "Blatt Bogen: Summe, Maximum, Prozent, Dezimalnote und Notenstufe als Formeln (linearer Punkteschlüssel, § 12 VOAPLandw) + Schlüsseltext: " + JSON.stringify([xl.sumF, xl.sumV, xl.maxV, xl.pctF, xl.noteF, expNote, xl.noteV, xl.wordF, xl.wordV, xl.noteLbl, xl.keyTxt, expKey]));
     assert(/^Abschlussprüfung Pflanzenbestimmung/.test(xl.info["Titel"]) && xl.info["Fachrichtung"] === xl.fr && xl.info["Ausbildung"] === xl.niveau
       && xl.info["Prüfungsdatum"] === "02.09.2026" && xl.info["Bezeichnung"] === "Smoke-Excel" && xl.info["Pflanzen"] === xl.n
       && xl.info["Bewertung je Pflanze"] === expBew && xl.info["Gesamtpunkte (maximal)"] === maxP
-      && xl.info["Notenschlüssel (linear, Baden-Württemberg)"] === expKey && xl.info["Zuständige Stelle"] === "Regierungspräsidien Baden-Württemberg" && /nur für Prüfende/.test(xl.info["Hinweis"]),
+      && xl.info["Notenschlüssel (linearer Punkteschlüssel, § 12 VOAPLandw)"] === expKey && /VOAPLandw\) vom 17\.11\.2008, GBl\. S\. 414/.test(xl.info["Rechtsgrundlage"] || "") && xl.info["Zuständige Stelle"] === "Regierungspräsidien Baden-Württemberg" && /nur für Prüfende/.test(xl.info["Hinweis"]),
       "Blatt Info: Titel, Profil, Datum, Bezeichnung, Bewertung, Schlüssel, Stelle, Hinweis: " + JSON.stringify([xl.info, expBew, expKey]));
     assert(xl.r2.name === `pruefung_${xl.profileId}_2026-09-02.xlsx` && xl.r2.rowHidden && xl.r2.n2 === xl.n0 + 1 && xl.r2.datum === "02.09.2026" && xl.r2.bez === "Smoke-Excel",
       "Gespeicherte Prüfung → Drucken → Excel: Kontext der Prüfung, Speichern-Zeile verborgen, kein Duplikat: " + JSON.stringify(xl.r2));

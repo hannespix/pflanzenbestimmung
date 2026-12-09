@@ -142,6 +142,7 @@ function xlsxSheetXml(sh){
     const o=(typeof c==="object")?c:{v:c};
     if(o.v==null&&!o.f) return "";
     const ref=xlsxCol(i)+(r+1), s=XLSX_STYLE[o.s]?` s="${XLSX_STYLE[o.s]}"`:"";
+    if(o.f && typeof o.v==="string") return `<c r="${ref}"${s} t="str"><f>${xmlEsc(o.f)}</f><v>${xmlEsc(o.v)}</v></c>`;   // Formel mit Text-Ergebnis
     if(o.f) return `<c r="${ref}"${s}><f>${xmlEsc(o.f)}</f><v>${typeof o.v==="number"&&isFinite(o.v)?o.v:0}</v></c>`;
     if(typeof o.v==="number") return isFinite(o.v)?`<c r="${ref}"${s}><v>${o.v}</v></c>`:"";
     if(typeof o.v==="boolean") return `<c r="${ref}"${s} t="b"><v>${o.v?1:0}</v></c>`;
@@ -1052,3 +1053,14 @@ function swUpdate(){
   document.body.appendChild(n);
   $("#swGo").onclick = ()=>swReload();
 }
+
+/* ---------- Noten nach § 12 VOAPLandw (Baden-Württemberg, Agrarberufe) ----------
+   Verordnung über die Durchführung von Abschlussprüfungen in den Ausbildungsberufen der Landwirtschaft
+   vom 17.11.2008 (GBl. S. 414): Dezimalnoten mit festen Bereichen, »wobei zur Ermittlung der Noten ein
+   linearer Punkteschlüssel angewandt werden kann«; die zweite Dezimale bleibt unberücksichtigt (Abs. 2) –
+   also abschneiden, nicht runden. Der kleine Zuschlag fängt Gleitkomma-Reste ab (2,1 darf nicht 2,0 werden). */
+const DEZ_RANGE = ["1,0–1,4","1,5–2,4","2,5–3,4","3,5–4,4","4,5–5,4","5,5–6,0"];
+const NOTE_WORD = ["sehr gut","gut","befriedigend","ausreichend","mangelhaft","ungenügend"];
+const dezCut = d => Math.floor(d*10 + 1e-7)/10;
+const stufeOfDez = d => d<1.5?1 : d<2.5?2 : d<3.5?3 : d<4.5?4 : d<5.5?5 : 6;   // 1,5 ist »gut«, 3,5 »ausreichend«
+const NOTE_LAW = "§ 12 der Verordnung über die Durchführung von Abschlussprüfungen in den Ausbildungsberufen der Landwirtschaft (VOAPLandw) vom 17.11.2008, GBl. S. 414";

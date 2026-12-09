@@ -259,12 +259,19 @@ Formanpassungen in den Konverter, Lücken in `fix_source_gaps.py`.
 - **Standard-Bewertung** (Gemüsebau, ggf. weitere): Gattung 3, Art 3, Familie 1,
   Deutscher Name 3 = **10 P./Pflanze**. **Nicht alle Fachrichtungen sind gleich** —
   Spalten und Punkte können abweichen und sind pro Profil einstellbar.
-- **Notenskala Baden-Württemberg = linear/gleichmäßig.** Rechtlicher Hintergrund:
-  VGH Baden-Württemberg, Urt. v. 24.1.1979 — die Punkt-Noten-Zuordnung muss
-  grundsätzlich gleichmäßig sein (jede Note gleiche Spannweite), Ausnahmen nur bei
-  oberster/unterster Note. Standard-Grenzen (Prozent, ab dem die Note gilt):
-  **1 ≥ 90, 2 ≥ 70, 3 ≥ 50, 4 ≥ 30, 5 ≥ 10, 6 < 10**; Dezimalnote linear
-  (`6 − 5·%`). Grenzen sind pro Profil editierbar.
+- **Notenschlüssel Baden-Württemberg = linearer Punkteschlüssel nach § 12 VOAPLandw.**
+  Rechtsgrundlage: Verordnung über die Durchführung von Abschlussprüfungen in den
+  Ausbildungsberufen der Landwirtschaft (VOAPLandw) vom 17.11.2008, GBl. S. 414, § 12:
+  Dezimalnoten **1,0–1,4 sehr gut · 1,5–2,4 gut · 2,5–3,4 befriedigend · 3,5–4,4 ausreichend ·
+  4,5–5,4 mangelhaft · 5,5–6,0 ungenügend**, »wobei zur Ermittlung der Noten ein linearer
+  Punkteschlüssel angewandt werden kann«; die zweite Dezimale bleibt unberücksichtigt (Abs. 2).
+  Das Werkzeug rechnet **Note = 6 − 5 × Punkte ÷ Höchstpunkte, zweite Dezimale abgeschnitten**
+  (nicht gerundet), die **Notenstufe folgt aus der Dezimalnote**. Genau auf einer Grenze gilt
+  deshalb die schlechtere Stufe: 90 % = 1,5 = gut, 50 % = 3,5 = ausreichend (»über 90 %«, nie
+  »ab 90 %« schreiben). Hintergrund der gleichmäßigen Zuordnung: VGH Baden-Württemberg, Urt. v.
+  24.1.1979 – XI 1690/76. Bausteine in `src/shared.js` (`dezCut`, `stufeOfDez`, `DEZ_RANGE`,
+  `NOTE_WORD`, `NOTE_LAW`); die Grenzen (`scale.lin`, Standard 90/70/50/30/10) bleiben pro Profil
+  editierbar (für andere zuständige Stellen), dazwischen verläuft die Dezimalnote linear.
 - **Kein IHK-Schlüssel.** Für die Gärtnerberufe in BW wird **immer linear**
   gerechnet; die frühere IHK-Umschaltoption (100-Punkte, ungleichmäßig) wurde auf
   Wunsch **entfernt** (Notenrechner ohne Modus-Umschalter, `computeGrade`/`buildSheet`
@@ -3369,6 +3376,40 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       Tafel nur mit passenden Commons-Kategorien als Notnagel, Leyland-Zypresse über die Umkombination,
       Podocarpus- und Petschau-Fall verworfen, kurzes Allerwelts-Epitheton zählt nicht,
       Cache-Auffrischung genau einmal; die Löwenzahn-Suchwege tragen jetzt die Titel-Varianten.
+
+- [x] **Notenschlüssel auf die Rechtsgrundlage gestellt: § 12 VOAPLandw, Dezimalnote zuerst** (Rückfrage
+      vor dem Termin mit den anderen Regierungspräsidien: »Welcher lineare Notenschlüssel wird verwendet?
+      Quelle?« – im Projekt stand nur »VGH BW, 24.1.1979« ohne Aktenzeichen, die Grenzen 90/70/50/30/10
+      ohne Beleg). **Recherche:** (1) Das Urteil gibt es: VGH Baden-Württemberg, Urt. v. 24.1.1979 –
+      **XI 1690/76** (»Punkt = Punkt«, »Note = Note«: gleichmäßige Zuordnung, jede Note gleiche Spannweite;
+      Ausnahmen bei oberster/unterster Note offen gelassen) – Wortlaut nach einer Sekundärquelle
+      (mezdata.de, Lehrerseite mit Zitat der Leitsätze). (2) Die eigentliche Rechtsgrundlage für die
+      Gärtnerprüfung ist die **VOAPLandw vom 17.11.2008 (GBl. S. 414)**, im Gesetzblatt nachgelesen: § 12
+      Abs. 1 Dezimalnoten 1,0–1,4 sehr gut … 5,5–6,0 ungenügend, »wobei zur Ermittlung der Noten ein
+      linearer Punkteschlüssel angewandt werden kann«; Abs. 2 »Bei der Ermittlung von Noten bleibt die
+      zweite Dezimale stets unberücksichtigt«. Die Formel selbst nennt die Verordnung nicht; das Werkzeug
+      nimmt die übliche lineare Umrechnung Note = 6 − 5 × Anteil (wie bisher). Die aktuelle konsolidierte
+      Fassung (letzte Änderung 2021) ließ sich nicht abrufen (landesrecht-bw.de lädt nur per Skript).
+      **Zwei Abweichungen des Werkzeugs behoben:** Die Stufe hing bisher an »Prozent ≥ Grenze« – genau
+      auf der Grenze gab es die bessere Note (180/200 = »Note 1« bei Dezimalnote 1,5; 100/200 = »Note 3«
+      bei 3,5), und die Dezimalnote wurde gerundet statt abgeschnitten. Jetzt: `gradeFor()` in `app.js`
+      bildet die Dezimalnote (`dezCut(linDez())`) und leitet die Stufe daraus ab (`stufeOfDez`);
+      Bausteine `DEZ_RANGE`, `NOTE_WORD`, `dezCut`, `stufeOfDez`, `NOTE_LAW` in `src/shared.js`.
+      **Notenrechner:** Dezimalnote groß im Feld, darunter Wort und »Notenstufe 2 (1,5–2,4)«; Tabelle mit
+      Dezimalbereichen, »über [90] %« und »über 180 bis 200«; Quellenzeile mit Verordnung, Fundstelle und
+      Urteil samt Aktenzeichen. **Musterlösung/Excel:** `gradeKeyText` = »1,0–1,4 über 180 · … · 5,5–6,0
+      bis 20 P. · Note = 6 − 5 × Punkte ÷ 200, zweite Dezimale entfällt« (Formel nur bei Standardgrenzen),
+      Label »linearer Punkteschlüssel, § 12 VOAPLandw«; Excel-Blatt »Bogen« rechnet die Dezimalnote
+      (`ROUNDDOWN(ROUND(6-5*Summe/Max,6),1)`, bei eigenen Grenzen stückweise linear) und die Notenstufe als
+      Text-Formel (`xlsxWrite` schreibt dafür `t="str"`), Blatt »Info« nennt die Rechtsgrundlage.
+      **Lern-Tool:** `probeNote(sum,max)` – Probeprüfung zeigt »Note 1,2 · sehr gut«, Schlüsselzeile mit
+      Formel, Bereichen und Grundlage; `gradeOf(pct)` bleibt als Stufen-Helfer. Hilfe beider Werkzeuge,
+      Tooltips und README (Abschnitt »Notenschlüssel und Quelle« mit Tabelle) nachgezogen; Musterlösung
+      bleibt in allen drei Formular-Familien einseitig (Puppeteer-PDF). Tests: `tests/smoke.mjs` 1b2
+      (16 Punktstände inkl. Grenzfälle 180/200, 180,5/200, 157/200, 54,25/60; Notenrechner-Anzeige,
+      Tabelle, Quelle am Rechner und in der Hilfe, Schlüsseltext Standard/eigene Grenzen) und 6a3
+      (Excel-Formeln für Dezimalnote und Stufe, Rechtsgrundlage im Info-Blatt); `tests/learn.mjs`
+      (Probeprüfung 190/200 = 1,2 sehr gut, Stufen-Kette, acht Dezimalnoten).
 
 ## Offene Aufgaben (TODO)
 
