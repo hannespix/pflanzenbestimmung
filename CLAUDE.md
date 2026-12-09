@@ -3301,6 +3301,15 @@ behält seine dort gespeicherte Schema-Kopie — der neue Default greift erst na
       Gruppe, Botanik kursiv, Info-Blatt, Suchfilter, Prüfungsstoff ohne Familie/Synonyme, leerer
       Filter ohne Datei).
 
+- [x] **Notenrechner: Feld »von Höchstpunktzahl« am großen Bildschirm wieder lesbar** (Rückmeldung mit
+      Screenshot: neben »aus Auswahl: 200 P.« stand nur ein wenige Pixel breites, leer wirkendes Kästchen).
+      Ursache: `.maxrow input{flex:1; min-width:0}` neben einem Knopf mit `white-space:nowrap` – das Feld
+      schrumpfte auf seinen Innenabstand; die Mindestbreite (`#gMax{min-width:82px}`, `.maxrow{flex-wrap}`)
+      stand seit dem Touch-Durchgang nur in der Touch-Media-Query. Jetzt in der Grundregel
+      (`template.html`): `.maxrow{flex-wrap:wrap}`, Feld `flex:1 1 96px; min-width:96px`, der Knopf bricht
+      notfalls darunter um. `tests/smoke.mjs` 9b2 misst bei 1600 und 1000 px: Feld ≥ 96 px, Wert nicht
+      abgeschnitten, Knopf im Feldbereich und ohne Überlappung.
+
 ## Offene Aufgaben (TODO)
 
 - [ ] Fehlende oder fehlerhafte Einzelangaben aus den Quelllisten prüfen/berichtigen.

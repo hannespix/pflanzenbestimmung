@@ -1179,6 +1179,27 @@ async function main() {
   assert(touch.btnNoToggle, "Klick auf den ℹ-Knopf darf die Auswahl nicht ändern: " + JSON.stringify(touch));
   assert(touch.gmax >= 80, "Höchstpunktzahl-Feld (#gMax) mobil zu schmal: " + touch.gmax + "px (mindestens 80px)");
 
+  // 9b2) Dasselbe Feld am großen Bildschirm (Rückmeldung mit Screenshot: neben dem nicht umbrechenden
+  //      Knopf »aus Auswahl« schrumpfte es auf wenige Pixel, die 200 war nicht zu lesen). Die Breite darf
+  //      nicht von einer Touch-Media-Query abhängen: gemessen bei 1600 und 1000 px.
+  for (const w of [1600, 1000]) {
+    await page.setViewport({ width: w, height: 900, deviceScaleFactor: 1 });
+    const gm = await page.evaluate(() => {
+      openGrader();
+      const i = document.querySelector("#gMax"), g = i.getBoundingClientRect(), q = document.querySelector("#gPts").getBoundingClientRect();
+      const s = document.querySelector("#gSync").getBoundingClientRect(), l = document.querySelector("#grader .left").getBoundingClientRect();
+      const r = { gmax: Math.round(g.width), gpts: Math.round(q.width), passt: i.scrollWidth <= i.clientWidth + 1, wert: i.value,
+        knopfDrin: s.right <= l.right + 1 && s.left >= l.left - 1, ueberlappt: !(s.left >= g.right - 1 || s.top >= g.bottom - 1) };
+      document.querySelector("#graderScrim .pclose").click();
+      return r;
+    });
+    assert(gm.gmax >= 96 && gm.passt && gm.wert !== "",
+      "Höchstpunktzahl-Feld (#gMax) bei " + w + "px zu schmal bzw. Wert abgeschnitten: " + JSON.stringify(gm));
+    assert(gm.gpts >= 96, "Punkte-Feld (#gPts) bei " + w + "px zu schmal: " + JSON.stringify(gm));
+    assert(gm.knopfDrin && !gm.ueberlappt, "Knopf »aus Auswahl« muss im Feldbereich bleiben und das Feld nicht überlappen (" + w + "px): " + JSON.stringify(gm));
+  }
+  await page.setViewport({ width: 360, height: 720, deviceScaleFactor: 1 });
+
   // 9c) Audit (Handy, 360 px): »Aktuelle Prüfung« zweizeilig – Name in voller Breite, ℹ nicht über
   //     dem Familiennamen, Zeilen kompakt; Listenzeilen mit Aktionen RECHTS statt dritter Zeile;
   //     Notenrechner »ab 90 %« in einer Zeile; ZP-Marker und Zähler hell UND dunkel ≥ 4,5:1.

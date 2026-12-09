@@ -417,8 +417,11 @@ body.m-manage .selbar, body.m-manage #currentSel{display:none}
 .gfld{display:flex; flex-direction:column; gap:5px; flex:1; min-width:120px}
 .gfld label{font-family:var(--mono); font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--sepia)}
 .gfld input{border:1px solid var(--rule-strong); border-radius:3px; padding:9px 11px; font-size:18px; font-family:var(--mono); background:var(--card); width:100%}
-.maxrow{display:flex; gap:6px}
-.maxrow input{flex:1; min-width:0}
+/* Höchstpunktzahl: das Feld behält seine Breite – der Knopf »aus Auswahl« bricht notfalls darunter um
+   (vorher schrumpfte das Feld neben dem nicht umbrechenden Knopf auf wenige Pixel, auch am großen Bildschirm). */
+.maxrow{display:flex; gap:6px; flex-wrap:wrap}
+.maxrow input{flex:1 1 96px; min-width:96px}
+.maxrow .btn.small{flex:0 1 auto; min-height:34px}
 .btn.small{padding:0 10px; font-size:12px; white-space:nowrap; font-family:var(--mono)}
 .gres{margin-top:18px; display:flex; align-items:center; gap:16px; min-height:76px}
 .gres .badge{width:74px; height:74px; border-radius:9px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#fff; flex:none; box-shadow:0 3px 12px var(--shadow)}
@@ -751,8 +754,6 @@ body{overflow-x:clip}
   .segbtn{min-height:44px}
   .pfield select,.findbar input,#filterOpts select,#drawCount,.grader input,.modal input,.modal select,.modal textarea{min-height:44px}
   .gedge{min-width:58px}
-  #gMax{min-width:82px}
-  .maxrow{flex-wrap:wrap}
   .row{cursor:pointer}
   .switch{min-height:44px; align-items:center}
   details.filterbar>summary{min-height:44px; display:flex; align-items:center}
@@ -1183,7 +1184,7 @@ body{overflow-x:clip}
   </main>
 
   <footer class="pagefoot">
-    <span>Pflanzenkenntnis · Prüfen · läuft im Browser, auch ohne Internet · <span class="build" id="buildStamp" title="Versionskennung dieser Ausgabe – ändert sich mit jeder Aktualisierung">Stand 16.11.2026 · Version ec362a2</span></span>
+    <span>Pflanzenkenntnis · Prüfen · läuft im Browser, auch ohne Internet · <span class="build" id="buildStamp" title="Versionskennung dieser Ausgabe – ändert sich mit jeder Aktualisierung">Stand 09.12.2026 · Version 24c08b5</span></span>
     <a class="legal" href="rechtliches.html">Impressum · Datenschutz · Lizenz</a>
   </footer>
 </div>
